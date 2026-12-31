@@ -1,0 +1,274 @@
+#include "plugin.h"
+#include "plugin_internal.h"
+
+#include <algorithm>
+#include <cerrno>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
+
+namespace bandido {
+namespace {
+
+constexpr std::uint32_t state_version = 1;
+constexpr std::size_t state_header_size = 48;
+
+bool parse_number(const char* text, double& value, const char*& end) noexcept {
+    char* parsed_end = nullptr;
+    errno = 0;
+    value = std::strtod(text, &parsed_end);
+    if (parsed_end == text || errno == ERANGE || !std::isfinite(value))
+        return false;
+    end = parsed_end;
+    return true;
+}
+
+void skip_spaces(const char*& text) noexcept {
+    while (*text == ' ' || *text == '\t')
+        ++text;
+}
+
+}
+
+std::uint32_t Plugin::params_count_entry(const clap_plugin*) noexcept {
+    return param_count;
+}
+
+bool Plugin::params_get_info_entry(const clap_plugin* plugin, std::uint32_t index,
+    clap_param_info* info) noexcept {
+    if (from(plugin) == nullptr || info == nullptr || index >= param_count)
+        return false;
+    const ParamId id = param_id_from_index(index);
+    *info = clap_param_info{};
+    info->id = static_cast<clap_id>(id);
+    info->flags = CLAP_PARAM_IS_AUTOMATABLE | CLAP_PARAM_REQUIRES_PROCESS;
+    if (id == ParamId::slope)
+        info->flags |= CLAP_PARAM_IS_STEPPED;
+    info->cookie = nullptr;
+    internal::copy_text(info->name, sizeof(info->name), param_name(id));
+    internal::copy_text(info->module, sizeof(info->module), param_module(id));
+    info->min_value = param_min(id);
+    info->max_value = param_max(id);
+    info->default_value = param_default(id);
+    return true;
+}
+
+bool Plugin::params_get_value_entry(const clap_plugin* plugin, clap_id id, double* value) noexcept {
+    Plugin* self = from(plugin);
+    const ParamId param = static_cast<ParamId>(id);
+    if (self == nullptr || value == nullptr || !internal::valid_param(param))
+        return false;
+    *value = self->parameter_value(param);
+    return true;
+}
+
+bool Plugin::params_value_to_text_entry(const clap_plugin* plugin, clap_id id, double value,
+    char* out, std::uint32_t capacity) noexcept {
+    const ParamId param = static_cast<ParamId>(id);
+    if (from(plugin) == nullptr || out == nullptr || capacity == 0 || !internal::valid_param(param))
+        return false;
+    value = coerce_param(param, value);
+    switch (param) {
+        case ParamId::cutoff:
+            if (value >= 1000.0)
+                std::snprintf(out, capacity, "%.2f kHz", value / 1000.0);
+            else
+                std::snprintf(out, capacity, "%.0f Hz", value);
+            return true;
+        case ParamId::resonance:
+        case ParamId::drive:
+            std::snprintf(out, capacity, "%.0f %%", value * 100.0);
+            return true;
+        case ParamId::slope:
+            internal::copy_text(out, capacity, value >= 0.5 ? "24 dB" : "12 dB");
+            return true;
+        case ParamId::morph:
+            if (value <= 0.0)
+                internal::copy_text(out, capacity, "LP");
+            else if (value >= 2.0)
+                internal::copy_text(out, capacity, "HP");
+            else if (value == 1.0)
+                internal::copy_text(out, capacity, "BP");
+            else if (value < 1.0)
+                std::snprintf(out, capacity, "LP-BP %.0f %%", value * 100.0);
+            else
+                std::snprintf(out, capacity, "BP-HP %.0f %%", (value - 1.0) * 100.0);
+            return true;
+    }
+    return false;
+}
+
+bool Plugin::params_text_to_value_entry(const clap_plugin* plugin, clap_id id,
+    const char* text, double* value) noexcept {
+    const ParamId param = static_cast<ParamId>(id);
+    if (from(plugin) == nullptr || text == nullptr || value == nullptr || !internal::valid_param(param))
+        return false;
+    skip_spaces(text);
+    if (*text == '\0')
+        return false;
+
+    if (param == ParamId::slope) {
+        if (internal::text_equals(text, "12") || internal::text_equals(text, "12 dB")) {
+            *value = 0.0;
+            return true;
+        }
+        if (internal::text_equals(text, "24") || internal::text_equals(text, "24 dB")) {
+            *value = 1.0;
+            return true;
+        }
+    }
+    if (param == ParamId::morph) {
+        if (internal::text_equals(text, "LP")) {
+            *value = 0.0;
+            return true;
+        }
+        if (internal::text_equals(text, "BP")) {
+            *value = 1.0;
+            return true;
+        }
+        if (internal::text_equals(text, "HP")) {
+            *value = 2.0;
+            return true;
+        }
+        if (std::strncmp(text, "LP-BP", 5) == 0 || std::strncmp(text, "BP-HP", 5) == 0) {
+            const bool second_section = text[0] == 'B';
+            const char* end = text + 5;
+            double percentage = 0.0;
+            if (!parse_number(end, percentage, end))
+                return false;
+            skip_spaces(end);
+            if (*end == '%')
+                ++end;
+            skip_spaces(end);
+            if (*end != '\0')
+                return false;
+            *value = second_section ? 1.0 + percentage / 100.0 : percentage / 100.0;
+            *value = coerce_param(param, *value);
+            return true;
+        }
+    }
+
+    const char* end = nullptr;
+    double parsed = 0.0;
+    if (!parse_number(text, parsed, end))
+        return false;
+    skip_spaces(end);
+    if (param == ParamId::cutoff) {
+        if (internal::text_equals(end, "kHz")) {
+            parsed *= 1000.0;
+        } else if (internal::text_equals(end, "Hz")) {
+            parsed *= 1.0;
+        } else if (*end != '\0') {
+            return false;
+        }
+    } else if (param == ParamId::resonance || param == ParamId::drive) {
+        if (*end == '%') {
+            parsed /= 100.0;
+            ++end;
+            skip_spaces(end);
+        }
+        if (*end != '\0')
+            return false;
+    } else if (param == ParamId::slope) {
+        if (parsed == 12.0)
+            parsed = 0.0;
+        else if (parsed == 24.0)
+            parsed = 1.0;
+        if (*end != '\0')
+            return false;
+    } else if (param == ParamId::morph && *end != '\0') {
+        return false;
+    }
+    *value = coerce_param(param, parsed);
+    return true;
+}
+
+void Plugin::params_flush_entry(const clap_plugin* plugin, const clap_input_events* in,
+    const clap_output_events* out) noexcept {
+    Plugin* self = from(plugin);
+    if (self == nullptr)
+        return;
+    self->drain_parameter_queue(out);
+    if (in == nullptr || in->size == nullptr || in->get == nullptr)
+        return;
+    const std::uint32_t count = in->size(in);
+    for (std::uint32_t index = 0; index < count; ++index) {
+        const clap_event_header* header = in->get(in, index);
+        if (header != nullptr && header->space_id == CLAP_CORE_EVENT_SPACE_ID &&
+            header->type == CLAP_EVENT_PARAM_VALUE && header->size >= sizeof(clap_event_param_value)) {
+            const auto& event = *reinterpret_cast<const clap_event_param_value*>(header);
+            self->apply_parameter(static_cast<ParamId>(event.param_id), event.value);
+        }
+    }
+}
+
+std::uint32_t Plugin::audio_ports_count_entry(const clap_plugin* plugin, bool) noexcept {
+    return from(plugin) != nullptr ? 1 : 0;
+}
+
+bool Plugin::audio_ports_get_entry(const clap_plugin* plugin, std::uint32_t index,
+    bool is_input, clap_audio_port_info* info) noexcept {
+    if (from(plugin) == nullptr || info == nullptr || index != 0)
+        return false;
+    *info = clap_audio_port_info{};
+    info->id = 0;
+    info->flags = CLAP_AUDIO_PORT_IS_MAIN;
+    info->channel_count = 2;
+    info->port_type = CLAP_PORT_STEREO;
+    info->in_place_pair = CLAP_INVALID_ID;
+    internal::copy_text(info->name, sizeof(info->name), is_input ? "Audio Input" : "Audio Output");
+    return true;
+}
+
+bool Plugin::state_save_entry(const clap_plugin* plugin, const clap_ostream* stream) noexcept {
+    Plugin* self = from(plugin);
+    if (self == nullptr || stream == nullptr || stream->write == nullptr)
+        return false;
+    try {
+        std::vector<std::uint8_t> data;
+        data.reserve(state_header_size);
+        data.insert(data.end(), {'B', 'D', 'F', '1'});
+        internal::append_u32(data, state_version);
+        for (std::uint32_t index = 0; index < param_count; ++index) {
+            const double value = self->parameter_value(param_id_from_index(index));
+            std::uint64_t bits = 0;
+            static_assert(sizeof(bits) == sizeof(value), "unexpected double size");
+            std::memcpy(&bits, &value, sizeof(bits));
+            internal::append_u64(data, bits);
+        }
+        return internal::write_all(stream, data.data(), data.size());
+    } catch (...) {
+        return false;
+    }
+}
+
+bool Plugin::state_load_entry(const clap_plugin* plugin, const clap_istream* stream) noexcept {
+    Plugin* self = from(plugin);
+    if (self == nullptr || stream == nullptr || stream->read == nullptr)
+        return false;
+    try {
+        std::array<std::uint8_t, state_header_size> data{};
+        if (!internal::read_all(stream, data.data(), data.size()) ||
+            data[0] != 'B' || data[1] != 'D' || data[2] != 'F' || data[3] != '1' ||
+            internal::read_u32(data.data() + 4) != state_version)
+            return false;
+        for (std::uint32_t index = 0; index < param_count; ++index) {
+            const std::uint64_t bits = internal::read_u64(data.data() + 8 + index * 8);
+            double value = 0.0;
+            std::memcpy(&value, &bits, sizeof(value));
+            const ParamId id = param_id_from_index(index);
+            self->values_[index].store(coerce_param(id, value), std::memory_order_release);
+        }
+        self->parameters_dirty_.store(true, std::memory_order_release);
+        if (self->host_params_ != nullptr && self->host_params_->rescan != nullptr)
+            self->host_params_->rescan(self->host_, CLAP_PARAM_RESCAN_VALUES);
+        self->notify_editor();
+        self->request_flush();
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+}
