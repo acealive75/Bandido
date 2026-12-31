@@ -15,7 +15,7 @@
 namespace bandido {
 namespace {
 
-constexpr wchar_t window_class_name[] = L"BandidoMoogAutoFilterWindow";
+constexpr wchar_t window_class_name[] = L"BandidoVintageAutoFilterWindow";
 constexpr UINT_PTR refresh_timer_id = 1;
 constexpr double track_x = 260.0;
 constexpr double track_width = 480.0;
@@ -149,7 +149,7 @@ public:
 
     void suggest_title(const char*) noexcept override {
         if (hwnd_ != nullptr)
-            SetWindowTextW(hwnd_, L"Bandido - Moog Auto Filter");
+            SetWindowTextW(hwnd_, L"Bandido - Vintage Auto Filter");
     }
 
     bool show() noexcept override {
@@ -338,7 +338,7 @@ private:
         const DWORD style = floating ? WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN
             : WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN;
         const DWORD ex_style = floating ? WS_EX_TOOLWINDOW : 0;
-        hwnd_ = CreateWindowExW(ex_style, window_class_name, L"Bandido - Moog Auto Filter", style,
+        hwnd_ = CreateWindowExW(ex_style, window_class_name, L"Bandido - Vintage Auto Filter", style,
             CW_USEDEFAULT, CW_USEDEFAULT, static_cast<int>(width_), static_cast<int>(height_),
             parent, nullptr, module_handle, this);
         if (hwnd_ == nullptr)
@@ -450,7 +450,7 @@ private:
 
         draw_text(dc, layout, L"BANDIDO", layout.rect(32, 16, 400, 50),
             27, RGB(170, 170, 178), true, DT_LEFT);
-        draw_text(dc, layout, L"MOOG AUTO FILTER", layout.rect(32, 50, 500, 80),
+        draw_text(dc, layout, L"VINTAGE AUTO FILTER", layout.rect(32, 50, 500, 80),
             16, RGB(255, 183, 77), true, DT_LEFT);
         draw_main_row(dc, layout, 0, L"Cutoff", hover);
         draw_main_row(dc, layout, 1, L"Resonance", hover);

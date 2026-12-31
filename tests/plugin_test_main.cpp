@@ -225,7 +225,7 @@ void test_factory_and_parameters() {
     const auto* descriptor = factory->get_plugin_descriptor(factory, 0);
     require(descriptor != nullptr && std::string(descriptor->id) == "com.bandido.moogautofilter",
         "descriptor id");
-    require(std::string(descriptor->name) == "Bandido - Moog Auto Filter", "descriptor name");
+    require(std::string(descriptor->name) == "Bandido - Vintage Auto Filter", "descriptor name");
     require(std::string(descriptor->vendor) == "Andreas Kleinwächter", "descriptor vendor");
 
     HostContext context;

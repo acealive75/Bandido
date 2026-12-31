@@ -19,13 +19,13 @@ const char* descriptor_features[] = {
 const clap_plugin_descriptor plugin_descriptor = {
     CLAP_VERSION_INIT,
     "com.bandido.moogautofilter",
-    "Bandido - Moog Auto Filter",
+    "Bandido - Vintage Auto Filter",
     "Andreas Kleinwächter",
     "https://github.com/acealive75/Bandido",
     "",
     "",
     "0.1.0",
-    "Stereo Moog filter with LP/BP/HP morphing and three independent LFOs",
+    "Stereo vintage-style filter with LP/BP/HP morphing and three independent LFOs",
     descriptor_features
 };
 

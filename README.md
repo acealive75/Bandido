@@ -1,6 +1,6 @@
-# Bandido - Moog Auto Filter
+# Bandido - Vintage Auto Filter
 
-**Bandido - Moog Auto Filter** ist ein eigenständiges Stereo-CLAP-Audiofilter für Windows 11 und REAPER 7. Es wird als Audio-Effekt in eine vorhandene Spur eingefügt, nicht als Instrument. Die Oberfläche ist groß, skalierbar und in einem schlichten Dark/Orange-Design gehalten.
+**Bandido - Vintage Auto Filter** ist ein eigenständiges Stereo-CLAP-Audiofilter für Windows 11 und REAPER 7. Es wird als Audio-Effekt in eine vorhandene Spur eingefügt, nicht als Instrument. Die Oberfläche ist groß, skalierbar und in einem schlichten Dark/Orange-Design gehalten.
 
 ## Funktionen
 
@@ -91,7 +91,7 @@ if not exist "%LOCALAPPDATA%\Programs\Common\CLAP" mkdir "%LOCALAPPDATA%\Program
 copy /y "K:\Bandido\build\Release\Bandido.clap" "%LOCALAPPDATA%\Programs\Common\CLAP\Bandido.clap"
 ```
 
-Danach REAPER neu starten und **Bandido - Moog Auto Filter** als Audio-FX in eine Spur laden. Falls das Plug-in nicht erscheint, in den REAPER-Einstellungen den CLAP-Scan beziehungsweise Cache neu ausführen.
+Danach REAPER neu starten und **Bandido - Vintage Auto Filter** als Audio-FX in eine Spur laden. Falls das Plug-in nicht erscheint, in den REAPER-Einstellungen den CLAP-Scan beziehungsweise Cache neu ausführen.
 
 ## Tests und Entwicklung
 
