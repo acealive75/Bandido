@@ -530,7 +530,7 @@ void test_transport_tempo_and_seek() {
     transport.header.type = CLAP_EVENT_TRANSPORT;
     transport.flags = CLAP_TRANSPORT_HAS_TEMPO | CLAP_TRANSPORT_HAS_SECONDS_TIMELINE;
     transport.tempo = 120.0;
-    transport.song_pos_seconds = 0.0;
+    transport.song_pos_seconds = 0;
     AudioFixture audio;
     audio.process_data.transport = &transport;
     require(interface->process(interface, &audio.process_data) == CLAP_PROCESS_CONTINUE,
@@ -554,7 +554,7 @@ void test_transport_tempo_and_seek() {
         "continuous transport process");
     audio.clear();
     audio.process_data.transport = &transport;
-    transport.song_pos_seconds = 0.0;
+    transport.song_pos_seconds = 0;
     require(interface->process(interface, &audio.process_data) == CLAP_PROCESS_CONTINUE,
         "seek transport process");
     require(near(plugin.effective_parameter_value(ParamId::cutoff), at_120),
@@ -564,7 +564,7 @@ void test_transport_tempo_and_seek() {
     audio.clear();
     audio.process_data.transport = &transport;
     transport.tempo = 240.0;
-    transport.song_pos_seconds = 0.0;
+    transport.song_pos_seconds = 0;
     require(interface->process(interface, &audio.process_data) == CLAP_PROCESS_CONTINUE,
         "changed tempo process");
     require(near(plugin.effective_parameter_value(ParamId::cutoff), expected_cutoff(240.0)) &&
