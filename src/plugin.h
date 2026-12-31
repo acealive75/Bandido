@@ -36,6 +36,7 @@ public:
     const void* get_extension(const char* id) const noexcept;
 
     double parameter_value(ParamId id) const noexcept override;
+    double effective_parameter_value(ParamId id) const noexcept override;
     void begin_parameter_gesture(ParamId id) noexcept override;
     void set_parameter_from_gui(ParamId id, double value) noexcept override;
     void end_parameter_gesture(ParamId id) noexcept override;
@@ -68,6 +69,16 @@ private:
     double sample_rate_ = 48000.0;
     std::array<std::atomic<double>, param_count> values_{};
     std::atomic<bool> parameters_dirty_{true};
+    std::atomic<double> effective_cutoff_{param_default(ParamId::cutoff)};
+    std::atomic<double> effective_resonance_{param_default(ParamId::resonance)};
+    std::atomic<double> effective_morph_{param_default(ParamId::morph)};
+
+    double transport_tempo_ = 120.0;
+    double last_song_position_ = -1.0;
+    std::uint32_t last_transport_frames_ = 0;
+    bool transport_valid_ = false;
+    std::int64_t last_steady_time_ = -1;
+    std::uint32_t last_steady_frames_ = 0;
 
     ParameterQueue parameter_queue_;
     std::atomic_flag parameter_queue_lock_ = ATOMIC_FLAG_INIT;
@@ -99,7 +110,11 @@ private:
     void apply_parameter(ParamId id, double value) noexcept;
     void apply_pending_parameters() noexcept;
     FilterSettings current_settings() const noexcept;
-    void handle_event(const clap_event_header* header) noexcept;
+    LfoSettings current_lfo_settings(std::size_t index) const noexcept;
+    void handle_event(const clap_event_header* header, std::uint32_t frames) noexcept;
+    void handle_transport(const clap_event_transport& transport, std::uint32_t frames) noexcept;
+    void handle_steady_time(std::int64_t steady_time, std::uint32_t frames) noexcept;
+    void publish_effective_settings() noexcept;
     void render_segment(const clap_process& process_data, std::uint32_t start,
         std::uint32_t frames) noexcept;
     template <typename T>

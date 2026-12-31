@@ -25,7 +25,7 @@ const clap_plugin_descriptor plugin_descriptor = {
     "",
     "",
     "0.1.0",
-    "Stereo Moog filter with continuous LP/BP/HP morphing",
+    "Stereo Moog filter with LP/BP/HP morphing and three independent LFOs",
     descriptor_features
 };
 
@@ -120,8 +120,16 @@ bool Plugin::activate(double sample_rate, std::uint32_t, std::uint32_t) noexcept
     active_.store(true, std::memory_order_release);
     engine_.prepare(sample_rate_);
     engine_.reset();
+    transport_tempo_ = 120.0;
+    engine_.set_tempo(transport_tempo_);
+    last_song_position_ = -1.0;
+    last_transport_frames_ = 0;
+    transport_valid_ = false;
+    last_steady_time_ = -1;
+    last_steady_frames_ = 0;
     parameters_dirty_.store(true, std::memory_order_release);
     apply_pending_parameters();
+    publish_effective_settings();
     return true;
 }
 
@@ -179,6 +187,9 @@ clap_process_status Plugin::process(const clap_process* process_data) noexcept {
         !processing_.load(std::memory_order_acquire))
         return CLAP_PROCESS_ERROR;
     apply_pending_parameters();
+    handle_steady_time(process_data->steady_time, process_data->frames_count);
+    if (process_data->transport != nullptr)
+        handle_transport(*process_data->transport, process_data->frames_count);
     drain_parameter_queue(process_data->out_events);
 
     std::uint32_t frame = 0;
@@ -194,7 +205,7 @@ clap_process_status Plugin::process(const clap_process* process_data) noexcept {
                 render_segment(*process_data, frame, event_frame - frame);
                 frame = event_frame;
             }
-            handle_event(header);
+            handle_event(header, process_data->frames_count);
         }
     }
     if (frame < process_data->frames_count)
@@ -241,6 +252,16 @@ double Plugin::parameter_value(ParamId id) const noexcept {
     return index >= 0 ? values_[index].load(std::memory_order_acquire) : 0.0;
 }
 
+double Plugin::effective_parameter_value(ParamId id) const noexcept {
+    if (id == ParamId::cutoff)
+        return effective_cutoff_.load(std::memory_order_acquire);
+    if (id == ParamId::resonance)
+        return effective_resonance_.load(std::memory_order_acquire);
+    if (id == ParamId::morph)
+        return effective_morph_.load(std::memory_order_acquire);
+    return parameter_value(id);
+}
+
 FilterSettings Plugin::current_settings() const noexcept {
     FilterSettings settings;
     settings.cutoff = parameter_value(ParamId::cutoff);
@@ -248,6 +269,24 @@ FilterSettings Plugin::current_settings() const noexcept {
     settings.drive = parameter_value(ParamId::drive);
     settings.morph = parameter_value(ParamId::morph);
     settings.high_slope = parameter_value(ParamId::slope) >= 0.5;
+    return settings;
+}
+
+LfoSettings Plugin::current_lfo_settings(std::size_t index) const noexcept {
+    const std::uint32_t base = 6 + static_cast<std::uint32_t>(index * 9);
+    LfoSettings settings;
+    settings.enabled = parameter_value(static_cast<ParamId>(base)) >= 0.5;
+    settings.shape = static_cast<LfoShape>(static_cast<std::uint32_t>(
+        parameter_value(static_cast<ParamId>(base + 1))));
+    settings.speed_hz = parameter_value(static_cast<ParamId>(base + 2));
+    settings.strength = parameter_value(static_cast<ParamId>(base + 3));
+    settings.phase = parameter_value(static_cast<ParamId>(base + 4));
+    settings.direction = static_cast<LfoDirection>(static_cast<std::uint32_t>(
+        parameter_value(static_cast<ParamId>(base + 5))));
+    settings.tempo_sync = parameter_value(static_cast<ParamId>(base + 6)) >= 0.5;
+    settings.tempo_division = static_cast<std::uint32_t>(
+        parameter_value(static_cast<ParamId>(base + 7)));
+    settings.phase_reset = parameter_value(static_cast<ParamId>(base + 8)) >= 0.5;
     return settings;
 }
 
@@ -262,13 +301,22 @@ void Plugin::apply_parameter(ParamId id, double value) noexcept {
 }
 
 void Plugin::apply_pending_parameters() noexcept {
-    if (parameters_dirty_.exchange(false, std::memory_order_acq_rel))
+    if (parameters_dirty_.exchange(false, std::memory_order_acq_rel)) {
         engine_.set_settings(current_settings());
+        for (std::size_t index = 0; index < 3; ++index)
+            engine_.set_lfo_settings(index, current_lfo_settings(index));
+        engine_.set_tempo(transport_tempo_);
+    }
 }
 
-void Plugin::handle_event(const clap_event_header* header) noexcept {
-    if (header == nullptr || header->space_id != CLAP_CORE_EVENT_SPACE_ID ||
-        header->type != CLAP_EVENT_PARAM_VALUE || header->size < sizeof(clap_event_param_value))
+void Plugin::handle_event(const clap_event_header* header, std::uint32_t frames) noexcept {
+    if (header == nullptr || header->space_id != CLAP_CORE_EVENT_SPACE_ID)
+        return;
+    if (header->type == CLAP_EVENT_TRANSPORT && header->size >= sizeof(clap_event_transport)) {
+        handle_transport(*reinterpret_cast<const clap_event_transport*>(header), frames);
+        return;
+    }
+    if (header->type != CLAP_EVENT_PARAM_VALUE || header->size < sizeof(clap_event_param_value))
         return;
     const auto& event = *reinterpret_cast<const clap_event_param_value*>(header);
     const ParamId id = static_cast<ParamId>(event.param_id);
@@ -276,6 +324,54 @@ void Plugin::handle_event(const clap_event_header* header) noexcept {
         apply_parameter(id, event.value);
         apply_pending_parameters();
     }
+}
+
+void Plugin::handle_transport(const clap_event_transport& transport, std::uint32_t frames) noexcept {
+    if ((transport.flags & CLAP_TRANSPORT_HAS_TEMPO) != 0 &&
+        std::isfinite(transport.tempo) && transport.tempo > 0.0) {
+        transport_tempo_ = std::clamp(transport.tempo, 20.0, 300.0);
+        engine_.set_tempo(transport_tempo_);
+    }
+    if ((transport.flags & CLAP_TRANSPORT_HAS_SECONDS_TIMELINE) != 0 &&
+        transport.song_pos_seconds >= 0) {
+        const double position = static_cast<double>(transport.song_pos_seconds) /
+            static_cast<double>(CLAP_SECTIME_FACTOR);
+        if (transport_valid_ && last_song_position_ >= 0.0) {
+            const double expected = last_song_position_ +
+                static_cast<double>(last_transport_frames_) / sample_rate_;
+            const double tolerance = std::max(0.05, 2.0 * frames / sample_rate_);
+            if (position < last_song_position_ - 0.000001 ||
+                std::abs(position - expected) > tolerance)
+                engine_.reset_lfo_phases_on_seek();
+        }
+        last_song_position_ = position;
+        transport_valid_ = true;
+    } else {
+        last_song_position_ = -1.0;
+        transport_valid_ = false;
+    }
+    last_transport_frames_ = frames;
+}
+
+void Plugin::handle_steady_time(std::int64_t steady_time, std::uint32_t frames) noexcept {
+    if (steady_time < 0) {
+        last_steady_time_ = -1;
+        last_steady_frames_ = 0;
+        return;
+    }
+    if (last_steady_time_ >= 0 &&
+        (steady_time < last_steady_time_ ||
+         steady_time > last_steady_time_ + static_cast<std::int64_t>(last_steady_frames_)))
+        engine_.reset_lfo_phases_on_seek();
+    last_steady_time_ = steady_time;
+    last_steady_frames_ = frames;
+}
+
+void Plugin::publish_effective_settings() noexcept {
+    const auto& settings = engine_.effective_settings();
+    effective_cutoff_.store(settings.cutoff, std::memory_order_release);
+    effective_resonance_.store(settings.resonance, std::memory_order_release);
+    effective_morph_.store(settings.morph, std::memory_order_release);
 }
 
 void Plugin::render_segment(const clap_process& process_data, std::uint32_t start,
@@ -329,6 +425,7 @@ void Plugin::render_typed(const clap_process& process_data, std::uint32_t start,
             right[frame] = second;
     }
     engine_.process(left, right, frames);
+    publish_effective_settings();
 }
 
 void Plugin::begin_parameter_gesture(ParamId id) noexcept {

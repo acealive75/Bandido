@@ -12,6 +12,9 @@ class GuiDelegate {
 public:
     virtual ~GuiDelegate() = default;
     virtual double parameter_value(ParamId id) const noexcept = 0;
+    virtual double effective_parameter_value(ParamId id) const noexcept {
+        return parameter_value(id);
+    }
     virtual void begin_parameter_gesture(ParamId id) noexcept = 0;
     virtual void set_parameter_from_gui(ParamId id, double value) noexcept = 0;
     virtual void end_parameter_gesture(ParamId id) noexcept = 0;

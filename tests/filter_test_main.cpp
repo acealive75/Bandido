@@ -151,12 +151,135 @@ void test_response_drive_and_reset() {
     }), "double processing works");
 }
 
+void test_lfo_waveforms_directions_and_tempo() {
+    Lfo lfo;
+    require(lfo.advance(32, 1000.0, 120.0) == 0.0 && lfo.phase() == 0.0,
+        "disabled LFO is silent and does not advance");
+
+    LfoSettings settings;
+    settings.enabled = true;
+    settings.speed_hz = 1.0;
+    settings.strength = 1.0;
+    settings.direction = LfoDirection::centered;
+    lfo.set_settings(settings);
+    require(near(lfo.advance(250, 1000.0, 120.0), 0.0) && near(lfo.phase(), 0.25),
+        "LFO returns current phase before advancing");
+    require(near(lfo.advance(0, 1000.0, 120.0), 1.0),
+        "sine reaches positive maximum at quarter phase");
+
+    settings.phase = 0.0;
+    settings.direction = LfoDirection::positive;
+    lfo.set_settings(settings);
+    lfo.reset_phase();
+    require(near(lfo.advance(0, 1000.0, 120.0), 0.5),
+        "positive direction maps bipolar wave to zero through one");
+    settings.direction = LfoDirection::negative;
+    lfo.set_settings(settings);
+    lfo.reset_phase();
+    require(near(lfo.advance(0, 1000.0, 120.0), -0.5),
+        "negative direction maps bipolar wave to minus one through zero");
+
+    settings.direction = LfoDirection::centered;
+    settings.phase = 0.25;
+    settings.shape = LfoShape::triangle;
+    lfo.set_settings(settings);
+    lfo.reset_phase();
+    require(near(lfo.advance(0, 1000.0, 120.0), 0.0), "triangle shape is correct");
+    settings.phase = 0.5;
+    lfo.set_settings(settings);
+    lfo.reset_phase();
+    require(near(lfo.advance(0, 1000.0, 120.0), 1.0), "triangle peaks at half phase");
+    settings.shape = LfoShape::saw;
+    settings.phase = 0.25;
+    lfo.set_settings(settings);
+    lfo.reset_phase();
+    require(near(lfo.advance(0, 1000.0, 120.0), -0.5), "saw shape is correct");
+    settings.shape = LfoShape::square;
+    lfo.set_settings(settings);
+    lfo.reset_phase();
+    require(near(lfo.advance(0, 1000.0, 120.0), -1.0), "square first half is negative");
+    settings.phase = 0.5;
+    lfo.set_settings(settings);
+    lfo.reset_phase();
+    require(near(lfo.advance(0, 1000.0, 120.0), 1.0), "square second half is positive");
+
+    settings.shape = LfoShape::sine;
+    settings.phase = 0.0;
+    settings.tempo_sync = true;
+    settings.tempo_division = 3;
+    lfo.set_settings(settings);
+    lfo.reset_phase();
+    lfo.advance(125, 1000.0, 120.0);
+    require(near(lfo.phase(), 0.5), "1/8 tempo sync runs at 4 Hz at 120 BPM");
+}
+
+void test_effective_modulation_and_seek_reset() {
+    FilterEngine engine;
+    engine.prepare(1000.0);
+    FilterSettings base;
+    base.cutoff = 100.0;
+    base.resonance = 0.5;
+    base.morph = 1.0;
+    engine.set_settings(base);
+    std::vector<float> left(64, 0.0f);
+    std::vector<float> right(64, 0.0f);
+    engine.process(left.data(), right.data(), left.size());
+    require(near(engine.effective_settings().cutoff, 100.0) &&
+        near(engine.effective_settings().resonance, 0.5) &&
+        near(engine.effective_settings().morph, 1.0),
+        "disabled LFOs leave effective settings at base values");
+
+    LfoSettings cutoff_lfo;
+    cutoff_lfo.enabled = true;
+    cutoff_lfo.shape = LfoShape::square;
+    cutoff_lfo.direction = LfoDirection::positive;
+    cutoff_lfo.strength = 0.5;
+    cutoff_lfo.phase = 0.5;
+    engine.set_lfo_settings(0, cutoff_lfo);
+    LfoSettings resonance_lfo = cutoff_lfo;
+    resonance_lfo.strength = 0.25;
+    engine.set_lfo_settings(1, resonance_lfo);
+    LfoSettings morph_lfo = cutoff_lfo;
+    engine.set_lfo_settings(2, morph_lfo);
+    engine.process(left.data(), right.data(), 16);
+    require(near(engine.effective_settings().cutoff, 400.0),
+        "cutoff modulation uses two to the modulation times strength times four");
+    require(near(engine.effective_settings().resonance, 0.75),
+        "resonance modulation adds strength-scaled LFO value");
+    require(near(engine.effective_settings().morph, 2.0),
+        "morph modulation adds twice the strength-scaled LFO value");
+    require(near(engine.settings().cutoff, 100.0) &&
+        near(engine.settings().resonance, 0.5) && near(engine.settings().morph, 1.0),
+        "modulation never changes base settings");
+    require(engine.lfo_phase(0) > 0.0 && engine.lfo_phase(1) > 0.0 &&
+        engine.lfo_phase(2) > 0.0, "all enabled engine LFOs advance during processing");
+
+    cutoff_lfo.phase_reset = true;
+    resonance_lfo.phase_reset = false;
+    morph_lfo.phase_reset = false;
+    engine.set_lfo_settings(0, cutoff_lfo);
+    engine.set_lfo_settings(1, resonance_lfo);
+    engine.set_lfo_settings(2, morph_lfo);
+    const double resonance_phase = engine.lfo_phase(1);
+    const double morph_phase = engine.lfo_phase(2);
+    engine.reset_lfo_phases_on_seek();
+    require(near(engine.lfo_phase(0), 0.0) && near(engine.lfo_phase(1), resonance_phase) &&
+        near(engine.lfo_phase(2), morph_phase) && near(engine.lfo_settings(0).phase, 0.5),
+        "seek resets only enabled phase pointers and preserves phase offsets");
+
+    engine.reset();
+    require(near(engine.lfo_phase(0), 0.0) && near(engine.lfo_phase(1), 0.0) &&
+        near(engine.lfo_phase(2), 0.0), "full reset clears all three LFO phase pointers");
+}
+
 }
 
 int main() {
     test_coefficient_modes();
     test_settings_and_silence();
     test_response_drive_and_reset();
+    test_lfo_waveforms_directions_and_tempo();
+    test_effective_modulation_and_seek_reset();
     std::cout << "All Bandido filter tests passed\n";
     return 0;
 }

@@ -11,8 +11,10 @@
 namespace bandido {
 namespace {
 
-constexpr std::uint32_t state_version = 1;
-constexpr std::size_t state_header_size = 48;
+constexpr std::uint32_t state_version = 3;
+constexpr std::size_t state_header_v1_size = 48;
+constexpr std::size_t state_header_v2_size = 192;
+constexpr std::size_t state_header_size = 264;
 
 bool parse_number(const char* text, double& value, const char*& end) noexcept {
     char* parsed_end = nullptr;
@@ -29,6 +31,50 @@ void skip_spaces(const char*& text) noexcept {
         ++text;
 }
 
+bool is_speed_param(ParamId id) noexcept {
+    return lfo_slot(id) == 2;
+}
+
+bool is_strength_param(ParamId id) noexcept {
+    return id == ParamId::resonance || id == ParamId::drive || lfo_slot(id) == 3;
+}
+
+bool is_phase_param(ParamId id) noexcept {
+    return lfo_slot(id) == 4;
+}
+
+bool is_toggle_param(ParamId id) noexcept {
+    const int slot = lfo_slot(id);
+    return slot == 0 || slot == 6 || slot == 8;
+}
+
+bool is_shape_param(ParamId id) noexcept {
+    return lfo_slot(id) == 1;
+}
+
+bool is_direction_param(ParamId id) noexcept {
+    return lfo_slot(id) == 5;
+}
+
+bool is_division_param(ParamId id) noexcept {
+    return lfo_slot(id) == 7;
+}
+
+const char* shape_name(std::uint32_t shape) noexcept {
+    constexpr const char* names[] = {"Sine", "Triangle", "Saw", "Square"};
+    return names[std::min(shape, 3u)];
+}
+
+const char* direction_name(std::uint32_t direction) noexcept {
+    constexpr const char* names[] = {"Negative", "Centered", "Positive"};
+    return names[std::min(direction, 2u)];
+}
+
+const char* division_name(std::uint32_t division) noexcept {
+    constexpr const char* names[] = {"1/1", "1/2", "1/4", "1/8", "1/16", "1/32"};
+    return names[std::min(division, 5u)];
+}
+
 }
 
 std::uint32_t Plugin::params_count_entry(const clap_plugin*) noexcept {
@@ -43,7 +89,7 @@ bool Plugin::params_get_info_entry(const clap_plugin* plugin, std::uint32_t inde
     *info = clap_param_info{};
     info->id = static_cast<clap_id>(id);
     info->flags = CLAP_PARAM_IS_AUTOMATABLE | CLAP_PARAM_REQUIRES_PROCESS;
-    if (id == ParamId::slope)
+    if (is_stepped_param(id))
         info->flags |= CLAP_PARAM_IS_STEPPED;
     info->cookie = nullptr;
     internal::copy_text(info->name, sizeof(info->name), param_name(id));
@@ -69,32 +115,57 @@ bool Plugin::params_value_to_text_entry(const clap_plugin* plugin, clap_id id, d
     if (from(plugin) == nullptr || out == nullptr || capacity == 0 || !internal::valid_param(param))
         return false;
     value = coerce_param(param, value);
-    switch (param) {
-        case ParamId::cutoff:
-            if (value >= 1000.0)
-                std::snprintf(out, capacity, "%.2f kHz", value / 1000.0);
-            else
-                std::snprintf(out, capacity, "%.0f Hz", value);
-            return true;
-        case ParamId::resonance:
-        case ParamId::drive:
-            std::snprintf(out, capacity, "%.0f %%", value * 100.0);
-            return true;
-        case ParamId::slope:
-            internal::copy_text(out, capacity, value >= 0.5 ? "24 dB" : "12 dB");
-            return true;
-        case ParamId::morph:
-            if (value <= 0.0)
-                internal::copy_text(out, capacity, "LP");
-            else if (value >= 2.0)
-                internal::copy_text(out, capacity, "HP");
-            else if (value == 1.0)
-                internal::copy_text(out, capacity, "BP");
-            else if (value < 1.0)
-                std::snprintf(out, capacity, "LP-BP %.0f %%", value * 100.0);
-            else
-                std::snprintf(out, capacity, "BP-HP %.0f %%", (value - 1.0) * 100.0);
-            return true;
+    if (param == ParamId::cutoff) {
+        if (value >= 1000.0)
+            std::snprintf(out, capacity, "%.2f kHz", value / 1000.0);
+        else
+            std::snprintf(out, capacity, "%.0f Hz", value);
+        return true;
+    }
+    if (is_strength_param(param)) {
+        std::snprintf(out, capacity, "%.0f %%", value * 100.0);
+        return true;
+    }
+    if (param == ParamId::slope) {
+        internal::copy_text(out, capacity, value >= 0.5 ? "24 dB" : "12 dB");
+        return true;
+    }
+    if (param == ParamId::morph) {
+        if (value <= 0.0)
+            internal::copy_text(out, capacity, "LP");
+        else if (value >= 2.0)
+            internal::copy_text(out, capacity, "HP");
+        else if (value == 1.0)
+            internal::copy_text(out, capacity, "BP");
+        else if (value < 1.0)
+            std::snprintf(out, capacity, "LP-BP %.0f %%", value * 100.0);
+        else
+            std::snprintf(out, capacity, "BP-HP %.0f %%", (value - 1.0) * 100.0);
+        return true;
+    }
+    if (is_speed_param(param)) {
+        std::snprintf(out, capacity, "%.3f Hz", value);
+        return true;
+    }
+    if (is_phase_param(param)) {
+        std::snprintf(out, capacity, "%.0f °", value * 360.0);
+        return true;
+    }
+    if (is_toggle_param(param)) {
+        internal::copy_text(out, capacity, value >= 0.5 ? "Ein" : "Aus");
+        return true;
+    }
+    if (is_shape_param(param)) {
+        internal::copy_text(out, capacity, shape_name(static_cast<std::uint32_t>(value)));
+        return true;
+    }
+    if (is_direction_param(param)) {
+        internal::copy_text(out, capacity, direction_name(static_cast<std::uint32_t>(value)));
+        return true;
+    }
+    if (is_division_param(param)) {
+        internal::copy_text(out, capacity, division_name(static_cast<std::uint32_t>(value)));
+        return true;
     }
     return false;
 }
@@ -149,6 +220,41 @@ bool Plugin::params_text_to_value_entry(const clap_plugin* plugin, clap_id id,
         }
     }
 
+    if (is_toggle_param(param)) {
+        if (internal::text_equals(text, "Ein") || internal::text_equals(text, "On")) {
+            *value = 1.0;
+            return true;
+        }
+        if (internal::text_equals(text, "Aus") || internal::text_equals(text, "Off")) {
+            *value = 0.0;
+            return true;
+        }
+    }
+    if (is_shape_param(param)) {
+        for (std::uint32_t index = 0; index < 4; ++index) {
+            if (internal::text_equals(text, shape_name(index))) {
+                *value = static_cast<double>(index);
+                return true;
+            }
+        }
+    }
+    if (is_direction_param(param)) {
+        for (std::uint32_t index = 0; index < 3; ++index) {
+            if (internal::text_equals(text, direction_name(index))) {
+                *value = static_cast<double>(index);
+                return true;
+            }
+        }
+    }
+    if (is_division_param(param)) {
+        for (std::uint32_t index = 0; index < 6; ++index) {
+            if (internal::text_equals(text, division_name(index))) {
+                *value = static_cast<double>(index);
+                return true;
+            }
+        }
+    }
+
     const char* end = nullptr;
     double parsed = 0.0;
     if (!parse_number(text, parsed, end))
@@ -162,7 +268,10 @@ bool Plugin::params_text_to_value_entry(const clap_plugin* plugin, clap_id id,
         } else if (*end != '\0') {
             return false;
         }
-    } else if (param == ParamId::resonance || param == ParamId::drive) {
+    } else if (is_speed_param(param)) {
+        if (*end != '\0' && !internal::text_equals(end, "Hz"))
+            return false;
+    } else if (is_strength_param(param)) {
         if (*end == '%') {
             parsed /= 100.0;
             ++end;
@@ -170,6 +279,15 @@ bool Plugin::params_text_to_value_entry(const clap_plugin* plugin, clap_id id,
         }
         if (*end != '\0')
             return false;
+    } else if (is_phase_param(param)) {
+        if (*end != '\0') {
+            if (internal::text_equals(end, "°") || internal::text_equals(end, "deg"))
+                parsed /= 360.0;
+            else if (internal::text_equals(end, "%"))
+                parsed /= 100.0;
+            else
+                return false;
+        }
     } else if (param == ParamId::slope) {
         if (parsed == 12.0)
             parsed = 0.0;
@@ -177,7 +295,7 @@ bool Plugin::params_text_to_value_entry(const clap_plugin* plugin, clap_id id,
             parsed = 1.0;
         if (*end != '\0')
             return false;
-    } else if (param == ParamId::morph && *end != '\0') {
+    } else if (*end != '\0') {
         return false;
     }
     *value = coerce_param(param, parsed);
@@ -249,15 +367,33 @@ bool Plugin::state_load_entry(const clap_plugin* plugin, const clap_istream* str
         return false;
     try {
         std::array<std::uint8_t, state_header_size> data{};
-        if (!internal::read_all(stream, data.data(), data.size()) ||
-            data[0] != 'B' || data[1] != 'D' || data[2] != 'F' || data[3] != '1' ||
-            internal::read_u32(data.data() + 4) != state_version)
+        if (!internal::read_all(stream, data.data(), 8) ||
+            data[0] != 'B' || data[1] != 'D' || data[2] != 'F' || data[3] != '1')
+            return false;
+        const std::uint32_t version = internal::read_u32(data.data() + 4);
+        std::size_t header_size = 0;
+        std::uint32_t value_count = 0;
+        if (version == 1) {
+            header_size = state_header_v1_size;
+            value_count = 5;
+        } else if (version == 2) {
+            header_size = state_header_v2_size;
+            value_count = 23;
+        } else if (version == state_version) {
+            header_size = state_header_size;
+            value_count = param_count;
+        } else {
+            return false;
+        }
+        if (!internal::read_all(stream, data.data() + 8, header_size - 8))
             return false;
         for (std::uint32_t index = 0; index < param_count; ++index) {
-            const std::uint64_t bits = internal::read_u64(data.data() + 8 + index * 8);
-            double value = 0.0;
-            std::memcpy(&value, &bits, sizeof(value));
             const ParamId id = param_id_from_index(index);
+            double value = param_default(id);
+            if (index < value_count) {
+                const std::uint64_t bits = internal::read_u64(data.data() + 8 + index * 8);
+                std::memcpy(&value, &bits, sizeof(value));
+            }
             self->values_[index].store(coerce_param(id, value), std::memory_order_release);
         }
         self->parameters_dirty_.store(true, std::memory_order_release);

@@ -1,11 +1,13 @@
 #pragma once
 
+#include "lfo.h"
 #include "moog_ladder.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 
 namespace bandido {
 
@@ -24,36 +26,84 @@ public:
             1.0, 384000.0);
         for (auto& filter : filters_)
             filter.prepare(sample_rate_);
-        apply_settings();
+        for (auto& lfo : lfos_)
+            lfo.reset_phase();
+        apply_settings(settings_);
     }
 
     void reset() noexcept {
         for (auto& filter : filters_)
             filter.reset();
+        for (auto& lfo : lfos_)
+            lfo.reset_phase();
+        apply_settings(settings_);
     }
 
     void set_settings(const FilterSettings& settings) noexcept {
         settings_ = sanitize(settings);
-        apply_settings();
+        apply_settings(settings_);
     }
 
     const FilterSettings& settings() const noexcept {
         return settings_;
     }
 
+    const FilterSettings& effective_settings() const noexcept {
+        return effective_settings_;
+    }
+
+    void set_lfo_settings(std::size_t index, const LfoSettings& settings) noexcept {
+        if (index < lfos_.size())
+            lfos_[index].set_settings(settings);
+    }
+
+    const LfoSettings& lfo_settings(std::size_t index) const noexcept {
+        return lfos_[index < lfos_.size() ? index : 0].settings();
+    }
+
+    double lfo_phase(std::size_t index) const noexcept {
+        return lfos_[index < lfos_.size() ? index : 0].phase();
+    }
+
+    void reset_lfo_phases_on_seek() noexcept {
+        for (auto& lfo : lfos_) {
+            if (lfo.settings().phase_reset)
+                lfo.reset_phase();
+        }
+    }
+
+    void set_tempo(double tempo) noexcept {
+        tempo_ = std::isfinite(tempo) && tempo > 0.0 ? std::clamp(tempo, 20.0, 300.0) : 120.0;
+    }
+
     template <typename T>
     void process(T* left, T* right, std::size_t frames) noexcept {
-        for (std::size_t frame = 0; frame < frames; ++frame) {
-            if (left != nullptr) {
-                const double input = std::isfinite(static_cast<double>(left[frame]))
-                    ? static_cast<double>(left[frame]) : 0.0;
-                left[frame] = static_cast<T>(filters_[0].process(input, settings_.drive));
-            }
-            if (right != nullptr) {
-                const double input = std::isfinite(static_cast<double>(right[frame]))
-                    ? static_cast<double>(right[frame]) : 0.0;
-                right[frame] = static_cast<T>(filters_[1].process(input, settings_.drive));
-            }
+        const bool modulation_active = lfos_[0].settings().enabled ||
+            lfos_[1].settings().enabled || lfos_[2].settings().enabled;
+        if (!modulation_active) {
+            apply_settings(settings_);
+            process_range(left, right, 0, frames);
+            return;
+        }
+        std::size_t offset = 0;
+        while (offset < frames) {
+            const std::size_t count = std::min<std::size_t>(16, frames - offset);
+            const double cutoff_modulation = lfos_[0].advance(
+                static_cast<std::uint32_t>(count), sample_rate_, tempo_);
+            const double resonance_modulation = lfos_[1].advance(
+                static_cast<std::uint32_t>(count), sample_rate_, tempo_);
+            const double morph_modulation = lfos_[2].advance(
+                static_cast<std::uint32_t>(count), sample_rate_, tempo_);
+            FilterSettings effective = settings_;
+            effective.cutoff = settings_.cutoff * std::pow(2.0,
+                cutoff_modulation * lfos_[0].settings().strength * 4.0);
+            effective.resonance = settings_.resonance +
+                resonance_modulation * lfos_[1].settings().strength;
+            effective.morph = settings_.morph +
+                morph_modulation * lfos_[2].settings().strength * 2.0;
+            apply_settings(effective);
+            process_range(left, right, offset, count);
+            offset += count;
         }
     }
 
@@ -96,18 +146,40 @@ private:
         return result;
     }
 
-    void apply_settings() noexcept {
-        const auto coefficients = coefficients_for(settings_.morph, settings_.high_slope);
+    void apply_settings(const FilterSettings& settings) noexcept {
+        effective_settings_ = sanitize(settings);
+        const auto coefficients = coefficients_for(effective_settings_.morph,
+            effective_settings_.high_slope);
         for (auto& filter : filters_) {
-            filter.setCriticalFrequency(settings_.cutoff);
-            filter.setResonance(settings_.resonance);
+            filter.setCriticalFrequency(effective_settings_.cutoff);
+            filter.setResonance(effective_settings_.resonance);
             filter.setCoefficients(coefficients);
         }
     }
 
+    template <typename T>
+    void process_range(T* left, T* right, std::size_t offset, std::size_t frames) noexcept {
+        for (std::size_t frame = 0; frame < frames; ++frame) {
+            const std::size_t index = offset + frame;
+            if (left != nullptr) {
+                const double input = std::isfinite(static_cast<double>(left[index]))
+                    ? static_cast<double>(left[index]) : 0.0;
+                left[index] = static_cast<T>(filters_[0].process(input, effective_settings_.drive));
+            }
+            if (right != nullptr) {
+                const double input = std::isfinite(static_cast<double>(right[index]))
+                    ? static_cast<double>(right[index]) : 0.0;
+                right[index] = static_cast<T>(filters_[1].process(input, effective_settings_.drive));
+            }
+        }
+    }
+
     std::array<MoogLadder, 2> filters_{};
+    std::array<Lfo, 3> lfos_{};
     FilterSettings settings_{};
+    FilterSettings effective_settings_{};
     double sample_rate_ = 48000.0;
+    double tempo_ = 120.0;
 };
 
 }

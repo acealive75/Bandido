@@ -95,6 +95,27 @@ struct MemoryStream {
     }
 };
 
+void append_u32(std::vector<std::uint8_t>& data, std::uint32_t value) {
+    for (int shift = 0; shift < 32; shift += 8)
+        data.push_back(static_cast<std::uint8_t>(value >> shift));
+}
+
+void append_double(std::vector<std::uint8_t>& data, double value) {
+    std::uint64_t bits = 0;
+    std::memcpy(&bits, &value, sizeof(bits));
+    for (int shift = 0; shift < 64; shift += 8)
+        data.push_back(static_cast<std::uint8_t>(bits >> shift));
+}
+
+std::vector<std::uint8_t> make_state_fixture(std::uint32_t version,
+    const std::vector<double>& values) {
+    std::vector<std::uint8_t> data{'B', 'D', 'F', '1'};
+    append_u32(data, version);
+    for (const double value : values)
+        append_double(data, value);
+    return data;
+}
+
 struct InputEvents {
     std::vector<const clap_event_header*> events;
 
@@ -185,6 +206,7 @@ struct AudioFixture {
         output_right.fill(0.0f);
         input.channel_count = 2;
         process_data.in_events = nullptr;
+        process_data.transport = nullptr;
     }
 };
 
@@ -211,7 +233,8 @@ void test_factory_and_parameters() {
     const clap_plugin* plugin = factory->create_plugin(factory, &host, descriptor->id);
     require(plugin != nullptr && plugin->init(plugin), "create and init");
     const auto* params = params_for(plugin);
-    require(params != nullptr && params->count(plugin) == param_count, "parameter count");
+    require(params != nullptr && params->count(plugin) == 32 && param_count == 32,
+        "parameter count");
     clap_param_info info{};
     require(params->get_info(plugin, 0, &info) && info.id == 1 && info.min_value == 20.0 &&
         info.max_value == 20000.0 && info.default_value == 1000.0, "cutoff info");
@@ -219,6 +242,19 @@ void test_factory_and_parameters() {
         (info.flags & CLAP_PARAM_IS_STEPPED) != 0, "slope info");
     require(params->get_info(plugin, 4, &info) && info.id == 5 && info.max_value == 2.0 &&
         (info.flags & CLAP_PARAM_IS_STEPPED) == 0, "continuous morph info");
+    require(params->get_info(plugin, 23, &info) && info.id == 24 &&
+        std::string(info.name) == "Morph LFO Enable" &&
+        std::string(info.module) == "Morph LFO" && info.default_value == 0.0 &&
+        (info.flags & CLAP_PARAM_IS_STEPPED) != 0, "morph LFO enable info");
+    require(params->get_info(plugin, 31, &info) && info.id == 32 &&
+        info.default_value == 1.0 && (info.flags & CLAP_PARAM_IS_STEPPED) != 0,
+        "morph LFO phase reset info");
+    for (std::uint32_t index = 0; index < param_count; ++index) {
+        require(params->get_info(plugin, index, &info) && info.id == index + 1 &&
+            info.name[0] != '\0' && info.module[0] != '\0' &&
+            info.min_value <= info.default_value && info.default_value <= info.max_value,
+            "complete parameter metadata");
+    }
 
     char text[64]{};
     require(params->value_to_text(plugin, 1, 1000.0, text, sizeof(text)) &&
@@ -231,6 +267,18 @@ void test_factory_and_parameters() {
         std::string(text) == "LP-BP 50 %", "morph midpoint text");
     require(params->value_to_text(plugin, 5, 1.5, text, sizeof(text)) &&
         std::string(text) == "BP-HP 50 %", "second morph midpoint text");
+    require(params->value_to_text(plugin, 24, 1.0, text, sizeof(text)) &&
+        std::string(text) == "Ein", "morph LFO toggle text");
+    require(params->value_to_text(plugin, 25, 3.0, text, sizeof(text)) &&
+        std::string(text) == "Square", "morph LFO shape text");
+    require(params->value_to_text(plugin, 26, 0.5, text, sizeof(text)) &&
+        std::string(text) == "0.500 Hz", "morph LFO speed text");
+    require(params->value_to_text(plugin, 28, 0.25, text, sizeof(text)) &&
+        std::string(text) == "90 °", "morph LFO phase text");
+    require(params->value_to_text(plugin, 29, 1.0, text, sizeof(text)) &&
+        std::string(text) == "Centered", "morph LFO direction text");
+    require(params->value_to_text(plugin, 31, 4.0, text, sizeof(text)) &&
+        std::string(text) == "1/16", "morph LFO division text");
 
     double value = 0.0;
     require(params->text_to_value(plugin, 1, "1.00 kHz", &value) && near(value, 1000.0),
@@ -243,6 +291,14 @@ void test_factory_and_parameters() {
         "morph parse");
     require(params->text_to_value(plugin, 5, "HP", &value) && near(value, 2.0),
         "HP parse");
+    require(params->text_to_value(plugin, 24, "On", &value) && near(value, 1.0),
+        "morph LFO toggle parse");
+    require(params->text_to_value(plugin, 25, "Square", &value) && near(value, 3.0),
+        "morph LFO shape parse");
+    require(params->text_to_value(plugin, 29, "Centered", &value) && near(value, 1.0),
+        "morph LFO direction parse");
+    require(params->text_to_value(plugin, 31, "1/16", &value) && near(value, 4.0),
+        "morph LFO division parse");
     require(!params->text_to_value(plugin, 1, "not frequency", &value), "invalid parse");
 
     const auto* audio = static_cast<const clap_plugin_audio_ports*>(
@@ -269,13 +325,22 @@ void test_state_roundtrip() {
     source.set_parameter_from_gui(ParamId::drive, 0.33);
     source.set_parameter_from_gui(ParamId::slope, 0.0);
     source.set_parameter_from_gui(ParamId::morph, 1.25);
+    source.set_parameter_from_gui(ParamId::morph_lfo_enabled, 1.0);
+    source.set_parameter_from_gui(ParamId::morph_lfo_shape, 3.0);
+    source.set_parameter_from_gui(ParamId::morph_lfo_speed, 2.5);
+    source.set_parameter_from_gui(ParamId::morph_lfo_strength, 0.7);
+    source.set_parameter_from_gui(ParamId::morph_lfo_phase, 0.25);
+    source.set_parameter_from_gui(ParamId::morph_lfo_direction, 1.0);
+    source.set_parameter_from_gui(ParamId::morph_lfo_tempo_sync, 1.0);
+    source.set_parameter_from_gui(ParamId::morph_lfo_division, 4.0);
+    source.set_parameter_from_gui(ParamId::morph_lfo_phase_reset, 0.0);
     const clap_plugin* interface = source.plugin_interface();
     const auto* state = state_for(interface);
     require(state != nullptr, "state extension");
     MemoryStream saved;
     saved.max_chunk = 3;
     auto output = saved.output();
-    require(state->save(interface, &output) && saved.data.size() == 48, "state partial writes");
+    require(state->save(interface, &output) && saved.data.size() == 264, "state partial writes");
 
     Plugin restored(&host);
     require(restored.init(), "state restored init");
@@ -289,14 +354,54 @@ void test_state_roundtrip() {
         near(restored.parameter_value(ParamId::drive), 0.33) &&
         near(restored.parameter_value(ParamId::slope), 0.0) &&
         near(restored.parameter_value(ParamId::morph), 1.25), "state values restored");
+    for (std::uint32_t index = 0; index < param_count; ++index) {
+        const ParamId id = param_id_from_index(index);
+        require(near(restored.parameter_value(id), source.parameter_value(id)),
+            "all current state values restored");
+    }
+    require(near(restored.parameter_value(ParamId::morph_lfo_speed), 2.5) &&
+        near(restored.parameter_value(ParamId::morph_lfo_strength), 0.7) &&
+        near(restored.parameter_value(ParamId::morph_lfo_phase), 0.25) &&
+        near(restored.parameter_value(ParamId::morph_lfo_division), 4.0) &&
+        near(restored.parameter_value(ParamId::morph_lfo_phase_reset), 0.0),
+        "morph LFO state restored");
 
     auto invalid_data = saved;
-    invalid_data.data[4] = 2;
+    invalid_data.data[4] = 99;
     invalid_data.position = 0;
     auto invalid_input = invalid_data.input();
     Plugin invalid(&host);
     require(invalid.init() && !state_for(invalid.plugin_interface())->load(
         invalid.plugin_interface(), &invalid_input), "unknown state version rejected");
+}
+
+void test_state_backward_compatibility() {
+    const std::vector<double> base_values{2345.0, 0.66, 0.33, 0.0, 1.25};
+    for (const std::uint32_t version : {1u, 2u}) {
+        const std::size_t value_count = version == 1 ? 5 : 23;
+        std::vector<double> values(value_count, 0.0);
+        for (std::size_t index = 0; index < value_count; ++index) {
+            values[index] = index < base_values.size() ? base_values[index] :
+                param_default(param_id_from_index(static_cast<std::uint32_t>(index)));
+        }
+        HostContext context;
+        clap_host host = make_host(context);
+        Plugin plugin(&host);
+        require(plugin.init(), "backward compatibility init");
+        MemoryStream stream;
+        stream.data = make_state_fixture(version, values);
+        stream.max_chunk = 3;
+        auto input = stream.input();
+        require(state_for(plugin.plugin_interface())->load(plugin.plugin_interface(), &input),
+            "old state version accepted");
+        for (std::uint32_t index = 0; index < param_count; ++index) {
+            const ParamId id = param_id_from_index(index);
+            const double expected = index < base_values.size() ? base_values[index] :
+                param_default(id);
+            require(near(plugin.parameter_value(id), expected),
+                "old state values and new defaults are correct");
+        }
+    }
 }
 
 void test_processing() {
@@ -351,6 +456,124 @@ void test_processing() {
     interface->deactivate(interface);
 }
 
+void test_effective_modulation_values() {
+    HostContext context;
+    clap_host host = make_host(context);
+    Plugin plugin(&host);
+    require(plugin.init(), "effective modulation init");
+    const clap_plugin* interface = plugin.plugin_interface();
+    require(interface->activate(interface, 48000.0, 1, 64) &&
+        interface->start_processing(interface), "effective modulation activate");
+    plugin.set_parameter_from_gui(ParamId::cutoff, 1000.0);
+    plugin.set_parameter_from_gui(ParamId::resonance, 0.2);
+    plugin.set_parameter_from_gui(ParamId::morph, 1.0);
+    for (std::uint32_t group = 0; group < 3; ++group) {
+        const auto base = static_cast<ParamId>(6 + group * 9);
+        plugin.set_parameter_from_gui(static_cast<ParamId>(static_cast<std::uint32_t>(base) + 0), 1.0);
+        plugin.set_parameter_from_gui(static_cast<ParamId>(static_cast<std::uint32_t>(base) + 1), 3.0);
+        plugin.set_parameter_from_gui(static_cast<ParamId>(static_cast<std::uint32_t>(base) + 3),
+            group == 1 ? 0.25 : 0.5);
+        plugin.set_parameter_from_gui(static_cast<ParamId>(static_cast<std::uint32_t>(base) + 4), 0.5);
+        plugin.set_parameter_from_gui(static_cast<ParamId>(static_cast<std::uint32_t>(base) + 5), 2.0);
+    }
+    AudioFixture audio;
+    require(interface->process(interface, &audio.process_data) == CLAP_PROCESS_CONTINUE,
+        "modulated process");
+    require(near(plugin.effective_parameter_value(ParamId::cutoff), 4000.0) &&
+        near(plugin.effective_parameter_value(ParamId::resonance), 0.45) &&
+        near(plugin.effective_parameter_value(ParamId::morph), 2.0),
+        "all effective modulated values are published");
+    require(near(plugin.parameter_value(ParamId::cutoff), 1000.0) &&
+        near(plugin.parameter_value(ParamId::resonance), 0.2) &&
+        near(plugin.parameter_value(ParamId::morph), 1.0),
+        "published modulation does not overwrite base values");
+
+    for (std::uint32_t group = 0; group < 3; ++group) {
+        const std::uint32_t base = 6 + group * 9;
+        plugin.set_parameter_from_gui(static_cast<ParamId>(base + 1), 0.0);
+        plugin.set_parameter_from_gui(static_cast<ParamId>(base + 2), 20.0);
+        plugin.set_parameter_from_gui(static_cast<ParamId>(base + 4), 0.0);
+        plugin.set_parameter_from_gui(static_cast<ParamId>(base + 5), 1.0);
+    }
+    audio.clear();
+    require(interface->process(interface, &audio.process_data) == CLAP_PROCESS_CONTINUE,
+        "moving modulation process");
+    require(!near(plugin.effective_parameter_value(ParamId::cutoff), 1000.0) &&
+        !near(plugin.effective_parameter_value(ParamId::resonance), 0.2) &&
+        !near(plugin.effective_parameter_value(ParamId::morph), 1.0),
+        "effective values move as LFO phases advance");
+    interface->stop_processing(interface);
+    interface->deactivate(interface);
+}
+
+void test_transport_tempo_and_seek() {
+    HostContext context;
+    clap_host host = make_host(context);
+    Plugin plugin(&host);
+    require(plugin.init(), "transport init");
+    const clap_plugin* interface = plugin.plugin_interface();
+    require(interface->activate(interface, 48000.0, 1, 64) &&
+        interface->start_processing(interface), "transport activate");
+    plugin.set_parameter_from_gui(ParamId::cutoff, 1000.0);
+    plugin.set_parameter_from_gui(ParamId::cutoff_lfo_enabled, 1.0);
+    plugin.set_parameter_from_gui(ParamId::cutoff_lfo_shape, 0.0);
+    plugin.set_parameter_from_gui(ParamId::cutoff_lfo_strength, 0.5);
+    plugin.set_parameter_from_gui(ParamId::cutoff_lfo_phase, 0.0);
+    plugin.set_parameter_from_gui(ParamId::cutoff_lfo_direction, 1.0);
+    plugin.set_parameter_from_gui(ParamId::cutoff_lfo_tempo_sync, 1.0);
+    plugin.set_parameter_from_gui(ParamId::cutoff_lfo_division, 3.0);
+    plugin.set_parameter_from_gui(ParamId::cutoff_lfo_phase_reset, 1.0);
+
+    clap_event_transport transport{};
+    transport.header.size = sizeof(transport);
+    transport.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
+    transport.header.type = CLAP_EVENT_TRANSPORT;
+    transport.flags = CLAP_TRANSPORT_HAS_TEMPO | CLAP_TRANSPORT_HAS_SECONDS_TIMELINE;
+    transport.tempo = 120.0;
+    transport.song_pos_seconds = 0.0;
+    AudioFixture audio;
+    audio.process_data.transport = &transport;
+    require(interface->process(interface, &audio.process_data) == CLAP_PROCESS_CONTINUE,
+        "tempo sync process");
+
+    const auto expected_cutoff = [](double bpm) {
+        const double frequency = bpm / 60.0 / 0.5;
+        const double phase = 16.0 / 48000.0 * frequency;
+        const double modulation = std::sin(phase * 6.28318530717958647692);
+        return 1000.0 * std::pow(2.0, modulation * 0.5 * 4.0);
+    };
+    const double at_120 = expected_cutoff(120.0);
+    require(near(plugin.effective_parameter_value(ParamId::cutoff), at_120),
+        "1/8 tempo sync follows 120 BPM transport tempo");
+
+    audio.clear();
+    audio.process_data.transport = &transport;
+    transport.song_pos_seconds = static_cast<clap_sectime>(std::llround(
+        32.0 / 48000.0 * static_cast<double>(CLAP_SECTIME_FACTOR)));
+    require(interface->process(interface, &audio.process_data) == CLAP_PROCESS_CONTINUE,
+        "continuous transport process");
+    audio.clear();
+    audio.process_data.transport = &transport;
+    transport.song_pos_seconds = 0.0;
+    require(interface->process(interface, &audio.process_data) == CLAP_PROCESS_CONTINUE,
+        "seek transport process");
+    require(near(plugin.effective_parameter_value(ParamId::cutoff), at_120),
+        "seek resets LFO phase deterministically");
+
+    plugin.reset();
+    audio.clear();
+    audio.process_data.transport = &transport;
+    transport.tempo = 240.0;
+    transport.song_pos_seconds = 0.0;
+    require(interface->process(interface, &audio.process_data) == CLAP_PROCESS_CONTINUE,
+        "changed tempo process");
+    require(near(plugin.effective_parameter_value(ParamId::cutoff), expected_cutoff(240.0)) &&
+        !near(plugin.effective_parameter_value(ParamId::cutoff), at_120),
+        "tempo sync follows 240 BPM transport tempo");
+    interface->stop_processing(interface);
+    interface->deactivate(interface);
+}
+
 void test_parameter_queue_retry_and_latest_value() {
     HostContext context;
     clap_host host = make_host(context);
@@ -387,7 +610,10 @@ void test_parameter_queue_retry_and_latest_value() {
 int main() {
     test_factory_and_parameters();
     test_state_roundtrip();
+    test_state_backward_compatibility();
     test_processing();
+    test_effective_modulation_values();
+    test_transport_tempo_and_seek();
     test_parameter_queue_retry_and_latest_value();
     std::cout << "All Bandido plug-in tests passed\n";
     return 0;

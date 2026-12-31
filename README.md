@@ -2,15 +2,17 @@
 
 **Bandido - Moog Auto Filter** ist ein eigenständiges Stereo-CLAP-Audiofilter für Windows 11 und REAPER 7. Es wird als Audio-Effekt in eine vorhandene Spur eingefügt, nicht als Instrument. Die Oberfläche ist groß, skalierbar und in einem schlichten Dark/Orange-Design gehalten.
 
-## Aktuelle Filterversion
+## Funktionen
 
 - Stereo-Audio-Ein- und -Ausgang; Mono-Eingang wird auf beide Ausgangskanäle verteilt
 - Moog-Ladder-Filter auf Basis von [OpenLadderFilter](https://github.com/DaanKS/OpenLadderFilter) unter der MIT-Lizenz
 - Kontinuierlicher Morph-Regler **LP ↔ BP ↔ HP**
 - Umschaltbare Flankensteilheit mit **12 und 24 dB/Oktave**
 - Cutoff, Resonance und Drive
+- Drei unabhängige LFOs für **Cutoff**, **Resonance** und **Filter Morph**
 - Automatisierbare CLAP-Parameter und Speicherung im REAPER-Projekt
 - Unabhängige Filterzustände für linken und rechten Kanal
+- Kompakte, skalierbare Win32-Oberfläche mit **960 × 720 Pixeln** Basisgröße
 
 ## Regler
 
@@ -26,14 +28,24 @@ Der Morph-Regler kennt keine harten Modusgrenzen: Zwischen **LP** und **BP** sow
 
 **Achtung bei hoher Resonance und hohem Drive:** Das Filter kann selbst oszillieren oder sehr laut werden. Für den ersten Test werden niedrige Resonance und wenig Drive empfohlen.
 
-## Geplante Auto-Filter-Erweiterung
+## LFO-Modulation
 
-Die folgende Funktion ist **noch nicht in der aktuellen Filterversion enthalten**:
+Jeder der drei LFOs besitzt eine eigene Sektion und dieselben Einstellungen:
 
-- Separate LFOs für **Filter Cutoff** und **Resonance**
-- Wellenform, Speed, Strength, Phase und Direction
-- Tempo Sync sowie deterministischer Phase Reset bei Seek/Loop
-- Orientierung an der Parametermodulation in REAPER
+| Einstellung | Auswahl |
+|---|---|
+| Enable | LFO ein- oder ausschalten |
+| Shape | Sinus, Dreieck, Sägezahn oder Rechteck |
+| Speed | 0,01–20 Hz, logarithmische Reglerskala |
+| Strength | 0–100 % Modulationsstärke |
+| Phase | 0–360° Start- beziehungsweise Phasenversatz |
+| Direction | Negativ, Zentriert oder Positiv |
+| Tempo Sync | Ein/Aus; Teilungen 1/1, 1/2, 1/4, 1/8, 1/16 und 1/32 |
+| Phase Reset | Bei Seek/Loop den eigenen Phasenzeiger deterministisch zurücksetzen |
+
+Cutoff wird multiplikativ moduliert, Resonance und Filter Morph additiv. Alle effektiven Werte werden auf ihre sicheren Bereiche begrenzt. Die Basisparameter bleiben dabei unverändert und lassen sich weiter automatisieren.
+
+In der kompakten Oberfläche stehen die drei LFO-Sektionen nebeneinander. **Cutoff, Resonance und Filter Morph zeigen ihre aktuell modulierten Werte und bewegen sich sichtbar mit dem LFO.** Der helle Strich im Regler markiert den Basiswert. Ziehen und Mausrad verändern weiterhin den Basiswert, nicht den gerade modulierten Momentanwert. Buttons schalten um oder wechseln bei jedem Klick zur nächsten Auswahl; Doppelklick auf einen Regler setzt seinen Standardwert zurück.
 
 ## Voraussetzungen unter Windows 11
 
@@ -52,7 +64,7 @@ Beim ersten CMake-Lauf wird [CLAP SDK 1.2.2](https://github.com/free-audio/clap)
 cd /d K:\
 git clone https://github.com/acealive75/Bandido.git
 cd /d K:\Bandido
-git checkout vibe/bandido-filter-53d9b8
+git checkout -B vibe/bandido-filter-53d9b8 origin/vibe/bandido-filter-53d9b8
 cmake -S . -B build -A x64
 cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
@@ -83,11 +95,11 @@ Danach REAPER neu starten und **Bandido - Moog Auto Filter** als Audio-FX in ein
 
 ## Tests und Entwicklung
 
-Die Tests decken Filtermodi und Morph-Zwischenwerte, Parametersicherheit, Stereo-Trennung, Drive, Reset, CLAP-Metadaten, Textkonvertierung, Automation-Wiederholung, Mono-/Stereo-Verarbeitung und Projekt-State ab.
+Die Tests decken Filtermodi und Morph-Zwischenwerte, alle LFO-Wellenformen und Richtungen, Tempo Sync, Seek-Reset, effektive Cutoff-/Resonance-/Morph-Modulation, unveränderte Basiswerte, Parametersicherheit, Stereo-Trennung, Drive, CLAP-Metadaten, Textkonvertierung, Automation-Wiederholung, Mono-/Stereo-Verarbeitung sowie aktuelle und ältere Projekt-Stände ab.
 
 Unter Linux ist die Oberfläche nur ein Stub; der Windows-Build enthält die echte Win32-Oberfläche. GitHub Actions prüft Builds und Tests mit MSVC unter Windows und GNU C++ unter Linux.
 
-Ein offizieller `clap-validator`-Lauf und ein praktischer Test in REAPER sind separat durchzuführen. Die automatisierten Tests ersetzen diesen Praxis-Test nicht.
+Ein offizieller `clap-validator`-Lauf wurde nicht durchgeführt. Der neue LFO- und GUI-Stand ist vor der produktiven Nutzung praktisch in REAPER zu testen; die automatisierten Tests ersetzen diesen Praxis-Test nicht.
 
 ## Lizenzen
 

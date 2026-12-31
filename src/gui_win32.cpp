@@ -9,7 +9,6 @@
 #include <cstdint>
 #include <cstring>
 #include <cwchar>
-#include <iterator>
 #include <mutex>
 #include <new>
 
@@ -18,12 +17,19 @@ namespace {
 
 constexpr wchar_t window_class_name[] = L"BandidoMoogAutoFilterWindow";
 constexpr UINT_PTR refresh_timer_id = 1;
-constexpr double track_x = 300.0;
-constexpr double track_width = 440.0;
-constexpr double track_height = 54.0;
-constexpr double row_y[4] = {140.0, 260.0, 380.0, 500.0};
-constexpr double slope_y = 620.0;
-constexpr double slope_height = 56.0;
+constexpr double track_x = 260.0;
+constexpr double track_width = 480.0;
+constexpr double track_height = 26.0;
+constexpr double row_y[4] = {100.0, 164.0, 228.0, 292.0};
+constexpr double slope_y = 356.0;
+constexpr double slope_height = 34.0;
+constexpr double slope_button_width = 235.0;
+constexpr double panel_y = 408.0;
+constexpr double panel_width = 300.0;
+constexpr double panel_height = 270.0;
+constexpr double panel_x[3] = {24.0, 336.0, 648.0};
+constexpr double lfo_track_offset = 86.0;
+constexpr double lfo_track_width = 122.0;
 
 HINSTANCE module_handle = nullptr;
 std::mutex module_mutex;
@@ -38,6 +44,13 @@ HINSTANCE get_module_handle() noexcept {
         reinterpret_cast<LPCWSTR>(&get_module_handle), &module);
     return module;
 }
+
+struct RectD {
+    double left = 0.0;
+    double top = 0.0;
+    double right = 0.0;
+    double bottom = 0.0;
+};
 
 struct Layout {
     double scale = 1.0;
@@ -68,6 +81,10 @@ struct Layout {
         return RECT{x(left), y(top), x(right), y(bottom)};
     }
 
+    RECT rect(const RectD& value) const noexcept {
+        return rect(value.left, value.top, value.right, value.bottom);
+    }
+
     POINT point(POINT client_point) const noexcept {
         return POINT{
             static_cast<LONG>((client_point.x - offset_x) / scale),
@@ -75,6 +92,30 @@ struct Layout {
         };
     }
 };
+
+enum class HitKind {
+    none,
+    main_slider,
+    slope,
+    lfo_slider,
+    lfo_button
+};
+
+struct Hit {
+    HitKind kind = HitKind::none;
+    int index = -1;
+    int slot = -1;
+    ParamId id = ParamId::cutoff;
+};
+
+bool inside(POINT point, const RectD& rect) noexcept {
+    return point.x >= rect.left && point.x <= rect.right &&
+        point.y >= rect.top && point.y <= rect.bottom;
+}
+
+bool same_hit(const Hit& a, HitKind kind, int index, int slot) noexcept {
+    return a.kind == kind && a.index == index && a.slot == slot;
+}
 
 class Win32Editor final : public Editor {
 public:
@@ -124,6 +165,8 @@ public:
         if (hwnd_ == nullptr)
             return false;
         cancel_drag();
+        if (GetCapture() == hwnd_)
+            ReleaseCapture();
         KillTimer(hwnd_, refresh_timer_id);
         ShowWindow(hwnd_, SW_HIDE);
         return true;
@@ -193,21 +236,90 @@ private:
         }
     }
 
+    ParamId lfo_param(int index, int slot) const noexcept {
+        return static_cast<ParamId>(6 + index * 9 + slot);
+    }
+
+    RectD main_track(int row) const noexcept {
+        return RectD{track_x, row_y[row] + 4.0,
+            track_x + track_width, row_y[row] + 4.0 + track_height};
+    }
+
+    RectD slope_button(int button) const noexcept {
+        const double left = track_x + button * (slope_button_width + 10.0);
+        return RectD{left, slope_y, left + slope_button_width, slope_y + slope_height};
+    }
+
+    double lfo_slider_y(int slot) const noexcept {
+        return panel_y + 68.0 + (slot - 2) * 34.0;
+    }
+
+    RectD lfo_slider_track(int index, int slot) const noexcept {
+        const double x = panel_x[index] + lfo_track_offset;
+        const double y = lfo_slider_y(slot) + 9.0;
+        return RectD{x, y, x + lfo_track_width, y + 14.0};
+    }
+
+    RectD lfo_button(int index, int slot) const noexcept {
+        const double x = panel_x[index];
+        switch (slot) {
+            case 0: return RectD{x + 12.0, 446.0, x + 86.0, 470.0};
+            case 1: return RectD{x + 94.0, 446.0, x + 288.0, 470.0};
+            case 5: return RectD{x + 88.0, 580.0, x + 288.0, 604.0};
+            case 6: return RectD{x + 12.0, 608.0, x + 132.0, 632.0};
+            case 7: return RectD{x + 140.0, 608.0, x + 288.0, 632.0};
+            default: return RectD{x + 12.0, 636.0, x + 288.0, 660.0};
+        }
+    }
+
+    Hit hit_test(POINT client_point) const noexcept {
+        if (hwnd_ == nullptr)
+            return {};
+        RECT client{};
+        GetClientRect(hwnd_, &client);
+        const Layout layout(client);
+        const POINT point = layout.point(client_point);
+        for (int row = 0; row < 4; ++row) {
+            if (inside(point, RectD{track_x - 12.0, row_y[row] - 6.0,
+                track_x + track_width + 12.0, row_y[row] + 50.0}))
+                return Hit{HitKind::main_slider, row, -1, row_param(row)};
+        }
+        for (int button = 0; button < 2; ++button) {
+            if (inside(point, slope_button(button)))
+                return Hit{HitKind::slope, button, -1, ParamId::slope};
+        }
+        for (int index = 0; index < 3; ++index) {
+            for (const int slot : {0, 1, 5, 6, 7, 8}) {
+                if (inside(point, lfo_button(index, slot)))
+                    return Hit{HitKind::lfo_button, index, slot, lfo_param(index, slot)};
+            }
+            for (int slot = 2; slot <= 4; ++slot) {
+                const double y = lfo_slider_y(slot);
+                if (inside(point, RectD{panel_x[index] + 8.0, y,
+                    panel_x[index] + 292.0, y + 32.0}))
+                    return Hit{HitKind::lfo_slider, index, slot, lfo_param(index, slot)};
+            }
+        }
+        return {};
+    }
+
     void update_size() noexcept {
         width_ = static_cast<std::uint32_t>(std::lround(editor_base_width * scale_));
         height_ = static_cast<std::uint32_t>(std::lround(editor_base_height * scale_));
     }
 
     void cancel_drag() noexcept {
-        if (drag_row_ < 0)
+        if (!dragging_)
             return;
-        delegate_.end_parameter_gesture(row_param(drag_row_));
-        drag_row_ = -1;
+        delegate_.end_parameter_gesture(drag_param_);
+        dragging_ = false;
     }
 
     void destroy_window() noexcept {
         cancel_drag();
         if (hwnd_ != nullptr) {
+            if (GetCapture() == hwnd_)
+                ReleaseCapture();
             KillTimer(hwnd_, refresh_timer_id);
             DestroyWindow(hwnd_);
             hwnd_ = nullptr;
@@ -252,7 +364,7 @@ private:
 
     double value_to_fraction(ParamId id, double value) const noexcept {
         value = coerce_param(id, value);
-        if (id == ParamId::cutoff) {
+        if (id == ParamId::cutoff || lfo_slot(id) == 2) {
             const double minimum = param_min(id);
             const double maximum = param_max(id);
             return std::log(value / minimum) / std::log(maximum / minimum);
@@ -262,7 +374,7 @@ private:
 
     double fraction_to_value(ParamId id, double fraction) const noexcept {
         fraction = std::clamp(fraction, 0.0, 1.0);
-        if (id == ParamId::cutoff) {
+        if (id == ParamId::cutoff || lfo_slot(id) == 2) {
             const double minimum = param_min(id);
             const double maximum = param_max(id);
             return minimum * std::exp(fraction * std::log(maximum / minimum));
@@ -270,54 +382,50 @@ private:
         return param_min(id) + fraction * (param_max(id) - param_min(id));
     }
 
-    int hit_row(POINT client_point) const noexcept {
-        RECT client{};
-        GetClientRect(hwnd_, &client);
-        const Layout layout(client);
-        const POINT point = layout.point(client_point);
-        for (int row = 0; row < 4; ++row) {
-            if (point.x >= track_x - 24 && point.x <= track_x + track_width + 24 &&
-                point.y >= row_y[row] - 20 && point.y <= row_y[row] + track_height + 20)
-                return row;
-        }
-        return -1;
-    }
-
-    int hit_slope(POINT client_point) const noexcept {
-        RECT client{};
-        GetClientRect(hwnd_, &client);
-        const Layout layout(client);
-        const POINT point = layout.point(client_point);
-        if (point.y < slope_y || point.y > slope_y + slope_height)
-            return -1;
-        if (point.x >= track_x && point.x <= track_x + 210)
-            return 0;
-        if (point.x >= track_x + 230 && point.x <= track_x + track_width)
-            return 1;
-        return -1;
-    }
-
-    void set_row_value(int row, double value) noexcept {
-        if (row < 0 || row >= 4)
-            return;
-        const ParamId id = row_param(row);
-        delegate_.set_parameter_from_gui(id, coerce_param(id, value));
-        refresh();
-    }
-
-    void set_slope(int slope) noexcept {
-        delegate_.begin_parameter_gesture(ParamId::slope);
-        delegate_.set_parameter_from_gui(ParamId::slope, slope);
-        delegate_.end_parameter_gesture(ParamId::slope);
-        refresh();
-    }
-
-    double wheel_step(ParamId id, bool fine) const noexcept {
-        if (id == ParamId::cutoff)
+    double wheel_fraction_step(ParamId id, bool fine) const noexcept {
+        if (id == ParamId::cutoff || lfo_slot(id) == 2)
             return fine ? 0.002 : 0.02;
         if (id == ParamId::morph)
-            return fine ? 0.01 : 0.1;
+            return fine ? 0.005 : 0.05;
         return fine ? 0.01 : 0.05;
+    }
+
+    void start_drag(const Hit& hit, POINT point) noexcept {
+        dragging_ = true;
+        drag_param_ = hit.id;
+        drag_start_x_ = point.x;
+        drag_start_value_ = delegate_.parameter_value(hit.id);
+        drag_width_ = hit.kind == HitKind::main_slider ? track_width : lfo_track_width;
+        delegate_.begin_parameter_gesture(hit.id);
+        SetCapture(hwnd_);
+    }
+
+    void set_drag_value(double value) noexcept {
+        delegate_.set_parameter_from_gui(drag_param_, coerce_param(drag_param_, value));
+        refresh();
+    }
+
+    void activate_button(const Hit& hit, int direction = 1) noexcept {
+        if (hit.kind != HitKind::slope && hit.kind != HitKind::lfo_button)
+            return;
+        double value = hit.kind == HitKind::slope ? hit.index :
+            delegate_.parameter_value(hit.id);
+        if (hit.kind == HitKind::lfo_button) {
+            if (hit.slot == 0 || hit.slot == 6 || hit.slot == 8) {
+                value = value >= 0.5 ? 0.0 : 1.0;
+            } else {
+                const int count = static_cast<int>(param_max(hit.id)) + 1;
+                int stepped = static_cast<int>(std::lround(value)) + direction;
+                stepped %= count;
+                if (stepped < 0)
+                    stepped += count;
+                value = stepped;
+            }
+        }
+        delegate_.begin_parameter_gesture(hit.id);
+        delegate_.set_parameter_from_gui(hit.id, coerce_param(hit.id, value));
+        delegate_.end_parameter_gesture(hit.id);
+        refresh();
     }
 
     void paint() noexcept {
@@ -338,19 +446,22 @@ private:
         HBRUSH background = CreateSolidBrush(RGB(12, 12, 14));
         FillRect(dc, &client, background);
         DeleteObject(background);
+        const Hit hover = mouse_inside_ ? hit_test(mouse_position_) : Hit{};
 
-        draw_text(dc, layout, L"BANDIDO", layout.rect(32, 20, 500, 66),
-            34, RGB(170, 170, 178), true, DT_LEFT);
-        draw_text(dc, layout, L"MOOG AUTO FILTER", layout.rect(32, 68, 600, 104),
-            19, RGB(255, 183, 77), true, DT_LEFT);
-
-        draw_row(dc, layout, 0, L"Cutoff");
-        draw_row(dc, layout, 1, L"Resonance");
-        draw_row(dc, layout, 2, L"Drive");
-        draw_row(dc, layout, 3, L"Filter Morph");
-        draw_slope(dc, layout);
-        draw_text(dc, layout, L"Ziehen: ändern     Doppelklick: Standard     Mausrad: ändern     Shift: fein",
-            layout.rect(32, 688, 928, 714), 14, RGB(135, 135, 145), false, DT_LEFT);
+        draw_text(dc, layout, L"BANDIDO", layout.rect(32, 16, 400, 50),
+            27, RGB(170, 170, 178), true, DT_LEFT);
+        draw_text(dc, layout, L"MOOG AUTO FILTER", layout.rect(32, 50, 500, 80),
+            16, RGB(255, 183, 77), true, DT_LEFT);
+        draw_main_row(dc, layout, 0, L"Cutoff", hover);
+        draw_main_row(dc, layout, 1, L"Resonance", hover);
+        draw_main_row(dc, layout, 2, L"Drive", hover);
+        draw_main_row(dc, layout, 3, L"Filter Morph", hover);
+        draw_slope(dc, layout, hover);
+        for (int index = 0; index < 3; ++index)
+            draw_lfo_panel(dc, layout, index, hover);
+        draw_text(dc, layout,
+            L"Ziehen: Basiswert     Doppelklick: Standard     Mausrad: ändern     Shift: fein     Heller Strich: Basiswert",
+            layout.rect(24, 688, 936, 714), 12, RGB(135, 135, 145), false, DT_LEFT);
 
         BitBlt(window_dc, 0, 0, width, height, dc, 0, 0, SRCCOPY);
         SelectObject(dc, old_bitmap);
@@ -359,94 +470,171 @@ private:
         EndPaint(hwnd_, &paint_struct);
     }
 
-    void draw_row(HDC dc, const Layout& layout, int row, const wchar_t* label) noexcept {
+    void draw_main_row(HDC dc, const Layout& layout, int row, const wchar_t* label,
+        const Hit& hover) noexcept {
         const ParamId id = row_param(row);
-        const double value = delegate_.parameter_value(id);
+        const double base = delegate_.parameter_value(id);
+        const double effective = delegate_.effective_parameter_value(id);
         const double y = row_y[row];
-        draw_text(dc, layout, label, layout.rect(32, y - 4, 270, y + 58),
-            27, RGB(225, 225, 230), true, DT_LEFT);
-        RECT track = layout.rect(track_x, y + 4, track_x + track_width, y + 4 + track_height);
-        HBRUSH track_brush = CreateSolidBrush(RGB(38, 38, 44));
-        FillRect(dc, &track, track_brush);
-        DeleteObject(track_brush);
-        const double fraction = std::clamp(value_to_fraction(id, value), 0.0, 1.0);
+        draw_text(dc, layout, label, layout.rect(32, y - 4, 240, y + 36),
+            18, RGB(225, 225, 230), true, DT_LEFT);
+        RECT track = layout.rect(main_track(row));
+        fill_rect(dc, track, RGB(38, 38, 44));
+        const double fraction = std::clamp(value_to_fraction(id, effective), 0.0, 1.0);
         RECT fill = track;
         fill.right = track.left + static_cast<LONG>(std::lround((track.right - track.left) * fraction));
-        if (fill.right > fill.left) {
-            HBRUSH fill_brush = CreateSolidBrush(RGB(184, 115, 36));
-            FillRect(dc, &fill, fill_brush);
-            DeleteObject(fill_brush);
+        if (fill.right > fill.left)
+            fill_rect(dc, fill, RGB(184, 115, 36));
+        frame_rect(dc, track, same_hit(hover, HitKind::main_slider, row, -1)
+            ? RGB(255, 183, 77) : RGB(70, 70, 78), layout.length(1));
+
+        if (id != ParamId::drive) {
+            const double base_fraction = std::clamp(value_to_fraction(id, base), 0.0, 1.0);
+            const int marker_x = track.left + static_cast<INT>(std::lround(
+                (track.right - track.left) * base_fraction));
+            RECT marker{marker_x - layout.length(1), track.top - layout.length(3),
+                marker_x + layout.length(1) + 1, track.bottom + layout.length(3)};
+            fill_rect(dc, marker, RGB(245, 245, 245));
         }
-        frame_rect(dc, track, hover_row_ == row ? RGB(255, 183, 77) : RGB(70, 70, 78),
-            layout.length(1));
 
         if (id == ParamId::morph) {
             const wchar_t* names[3] = {L"LP", L"BP", L"HP"};
-            const int nearest = static_cast<int>(std::lround(value));
+            const int nearest = std::clamp(static_cast<int>(std::lround(effective)), 0, 2);
             for (int index = 0; index < 3; ++index) {
                 const double left = track_x + index * track_width / 3.0;
                 draw_text(dc, layout, names[index],
-                    layout.rect(left, y + 64, left + track_width / 3.0, y + 90),
-                    16, nearest == index ? RGB(255, 183, 77) : RGB(135, 135, 145),
+                    layout.rect(left, y + 33, left + track_width / 3.0, y + 49),
+                    11, nearest == index ? RGB(255, 183, 77) : RGB(135, 135, 145),
                     nearest == index, DT_CENTER);
             }
         }
 
         wchar_t value_text[64]{};
-        format_value(id, value, value_text, 64);
-        draw_text(dc, layout, value_text, layout.rect(770, y - 4, 928, y + 58),
-            id == ParamId::morph ? 20 : 23, RGB(255, 183, 77), true, DT_RIGHT);
+        format_main_value(id, effective, value_text, 64);
+        draw_text(dc, layout, value_text, layout.rect(756, y - 4, 928, y + 36),
+            id == ParamId::morph ? 15 : 17, RGB(255, 183, 77), true, DT_RIGHT);
     }
 
-    void format_value(ParamId id, double value, wchar_t* output, std::size_t capacity) const noexcept {
-        switch (id) {
-            case ParamId::cutoff:
-                if (value >= 1000.0)
-                    std::swprintf(output, capacity, L"%.2f kHz", value / 1000.0);
-                else
-                    std::swprintf(output, capacity, L"%.0f Hz", value);
-                break;
-            case ParamId::resonance:
-            case ParamId::drive:
-                std::swprintf(output, capacity, L"%.0f %%", value * 100.0);
-                break;
-            case ParamId::slope:
-                std::swprintf(output, capacity, L"%ls", value >= 0.5 ? L"24 dB" : L"12 dB");
-                break;
-            case ParamId::morph:
-                if (value <= 0.0)
-                    std::swprintf(output, capacity, L"LP");
-                else if (value >= 2.0)
-                    std::swprintf(output, capacity, L"HP");
-                else if (value == 1.0)
-                    std::swprintf(output, capacity, L"BP");
-                else if (value < 1.0)
-                    std::swprintf(output, capacity, L"LP-BP %.0f %%", value * 100.0);
-                else
-                    std::swprintf(output, capacity, L"BP-HP %.0f %%", (value - 1.0) * 100.0);
-                break;
+    void format_main_value(ParamId id, double value, wchar_t* output,
+        std::size_t capacity) const noexcept {
+        if (id == ParamId::cutoff) {
+            if (value >= 1000.0)
+                std::swprintf(output, capacity, L"%.2f kHz", value / 1000.0);
+            else
+                std::swprintf(output, capacity, L"%.0f Hz", value);
+        } else if (id == ParamId::resonance || id == ParamId::drive) {
+            std::swprintf(output, capacity, L"%.0f %%", value * 100.0);
+        } else if (value <= 0.0) {
+            std::swprintf(output, capacity, L"LP");
+        } else if (value >= 2.0) {
+            std::swprintf(output, capacity, L"HP");
+        } else if (value == 1.0) {
+            std::swprintf(output, capacity, L"BP");
+        } else if (value < 1.0) {
+            std::swprintf(output, capacity, L"LP-BP %.0f %%", value * 100.0);
+        } else {
+            std::swprintf(output, capacity, L"BP-HP %.0f %%", (value - 1.0) * 100.0);
         }
     }
 
-    void draw_slope(HDC dc, const Layout& layout) noexcept {
-        draw_text(dc, layout, L"Slope", layout.rect(32, slope_y - 4, 270, slope_y + 60),
-            27, RGB(225, 225, 230), true, DT_LEFT);
+    void draw_slope(HDC dc, const Layout& layout, const Hit& hover) noexcept {
+        draw_text(dc, layout, L"Slope", layout.rect(32, slope_y - 4, 240, slope_y + 38),
+            18, RGB(225, 225, 230), true, DT_LEFT);
         const int selected = delegate_.parameter_value(ParamId::slope) >= 0.5 ? 1 : 0;
         const wchar_t* labels[2] = {L"12 dB", L"24 dB"};
         for (int button = 0; button < 2; ++button) {
-            const double x = track_x + button * 230.0;
-            const double width = button == 0 ? 210.0 : 210.0;
-            RECT rect = layout.rect(x, slope_y, x + width, slope_y + slope_height);
-            const bool active = selected == button;
-            HBRUSH brush = CreateSolidBrush(active ? RGB(184, 115, 36) :
-                hover_slope_ == button ? RGB(72, 48, 25) : RGB(38, 38, 44));
-            FillRect(dc, &rect, brush);
-            DeleteObject(brush);
-            frame_rect(dc, rect, active || hover_slope_ == button ? RGB(255, 183, 77) : RGB(70, 70, 78),
-                layout.length(active ? 2 : 1));
-            draw_text(dc, layout, labels[button], rect, 23,
-                active ? RGB(255, 220, 170) : RGB(180, 180, 190), true, DT_CENTER);
+            draw_button(dc, layout, slope_button(button), labels[button], selected == button,
+                same_hit(hover, HitKind::slope, button, -1), 15);
         }
+    }
+
+    void draw_lfo_panel(HDC dc, const Layout& layout, int index, const Hit& hover) noexcept {
+        const double x = panel_x[index];
+        const RectD panel{x, panel_y, x + panel_width, panel_y + panel_height};
+        fill_rect(dc, layout.rect(panel), RGB(20, 20, 24));
+        frame_rect(dc, layout.rect(panel), RGB(55, 55, 63), layout.length(1));
+        const wchar_t* titles[3] = {L"CUTOFF LFO", L"RESONANCE LFO", L"MORPH LFO"};
+        draw_text(dc, layout, titles[index], layout.rect(x + 12, 414, x + 288, 440),
+            15, RGB(255, 183, 77), true, DT_LEFT);
+
+        const bool enabled = delegate_.parameter_value(lfo_param(index, 0)) >= 0.5;
+        draw_button(dc, layout, lfo_button(index, 0), enabled ? L"LFO Ein" : L"LFO Aus",
+            enabled, same_hit(hover, HitKind::lfo_button, index, 0), 11);
+        const wchar_t* shapes[4] = {L"Sinus", L"Dreieck", L"Säge", L"Rechteck"};
+        const int shape = std::clamp(static_cast<int>(std::lround(
+            delegate_.parameter_value(lfo_param(index, 1)))), 0, 3);
+        draw_button(dc, layout, lfo_button(index, 1), shapes[shape], false,
+            same_hit(hover, HitKind::lfo_button, index, 1), 11);
+        for (int slot = 2; slot <= 4; ++slot)
+            draw_lfo_slider(dc, layout, index, slot, hover);
+
+        draw_text(dc, layout, L"Richtung", layout.rect(x + 12, 580, x + 82, 604),
+            11, RGB(180, 180, 190), false, DT_LEFT);
+        const wchar_t* directions[3] = {L"Negativ", L"Zentriert", L"Positiv"};
+        const int direction = std::clamp(static_cast<int>(std::lround(
+            delegate_.parameter_value(lfo_param(index, 5)))), 0, 2);
+        draw_button(dc, layout, lfo_button(index, 5), directions[direction], false,
+            same_hit(hover, HitKind::lfo_button, index, 5), 11);
+
+        const bool sync = delegate_.parameter_value(lfo_param(index, 6)) >= 0.5;
+        draw_button(dc, layout, lfo_button(index, 6), sync ? L"Sync Ein" : L"Sync Aus",
+            sync, same_hit(hover, HitKind::lfo_button, index, 6), 11);
+        const wchar_t* divisions[6] = {L"1/1", L"1/2", L"1/4", L"1/8", L"1/16", L"1/32"};
+        const int division = std::clamp(static_cast<int>(std::lround(
+            delegate_.parameter_value(lfo_param(index, 7)))), 0, 5);
+        draw_button(dc, layout, lfo_button(index, 7), divisions[division], sync,
+            same_hit(hover, HitKind::lfo_button, index, 7), 11);
+        const bool reset = delegate_.parameter_value(lfo_param(index, 8)) >= 0.5;
+        draw_button(dc, layout, lfo_button(index, 8),
+            reset ? L"Phasenreset bei Sprung: Ein" : L"Phasenreset bei Sprung: Aus",
+            reset, same_hit(hover, HitKind::lfo_button, index, 8), 10);
+    }
+
+    void draw_lfo_slider(HDC dc, const Layout& layout, int index, int slot,
+        const Hit& hover) noexcept {
+        const ParamId id = lfo_param(index, slot);
+        const double value = delegate_.parameter_value(id);
+        const double x = panel_x[index];
+        const double y = lfo_slider_y(slot);
+        const wchar_t* labels[3] = {L"Speed", L"Strength", L"Phase"};
+        draw_text(dc, layout, labels[slot - 2], layout.rect(x + 12, y, x + 82, y + 32),
+            10, RGB(180, 180, 190), false, DT_LEFT);
+        RECT track = layout.rect(lfo_slider_track(index, slot));
+        fill_rect(dc, track, RGB(38, 38, 44));
+        const double fraction = std::clamp(value_to_fraction(id, value), 0.0, 1.0);
+        RECT fill = track;
+        fill.right = track.left + static_cast<LONG>(std::lround((track.right - track.left) * fraction));
+        if (fill.right > fill.left)
+            fill_rect(dc, fill, RGB(184, 115, 36));
+        frame_rect(dc, track, same_hit(hover, HitKind::lfo_slider, index, slot)
+            ? RGB(255, 183, 77) : RGB(70, 70, 78), layout.length(1));
+        wchar_t text[32]{};
+        if (slot == 2)
+            std::swprintf(text, 32, L"%.2f Hz", value);
+        else if (slot == 3)
+            std::swprintf(text, 32, L"%.0f %%", value * 100.0);
+        else
+            std::swprintf(text, 32, L"%.0f °", value * 360.0);
+        draw_text(dc, layout, text, layout.rect(x + 214, y, x + 288, y + 32),
+            10, RGB(255, 183, 77), true, DT_RIGHT);
+    }
+
+    void draw_button(HDC dc, const Layout& layout, const RectD& bounds,
+        const wchar_t* text, bool active, bool hover, int font_size) noexcept {
+        RECT rect = layout.rect(bounds);
+        fill_rect(dc, rect, active ? RGB(184, 115, 36) :
+            hover ? RGB(72, 48, 25) : RGB(38, 38, 44));
+        frame_rect(dc, rect, active || hover ? RGB(255, 183, 77) : RGB(70, 70, 78),
+            layout.length(active ? 2 : 1));
+        draw_text(dc, layout, text, rect, font_size,
+            active ? RGB(255, 220, 170) : RGB(180, 180, 190), active, DT_CENTER);
+    }
+
+    void fill_rect(HDC dc, const RECT& rect, COLORREF color) noexcept {
+        HBRUSH brush = CreateSolidBrush(color);
+        RECT copy = rect;
+        FillRect(dc, &copy, brush);
+        DeleteObject(brush);
     }
 
     void frame_rect(HDC dc, const RECT& rect, COLORREF color, int thickness) noexcept {
@@ -503,81 +691,82 @@ public:
                 return 0;
             case WM_MOUSEMOVE: {
                 const POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
-                if (self->drag_row_ >= 0 && (wparam & MK_LBUTTON) == 0) {
+                self->mouse_position_ = point;
+                self->mouse_inside_ = true;
+                TRACKMOUSEEVENT track{};
+                track.cbSize = sizeof(track);
+                track.dwFlags = TME_LEAVE;
+                track.hwndTrack = hwnd;
+                TrackMouseEvent(&track);
+                if (self->dragging_ && (wparam & MK_LBUTTON) == 0) {
                     self->cancel_drag();
                     ReleaseCapture();
-                } else if (self->drag_row_ >= 0) {
+                } else if (self->dragging_) {
                     RECT client{};
                     GetClientRect(hwnd, &client);
                     const Layout layout(client);
                     const double delta = (point.x - self->drag_start_x_) / layout.scale;
-                    const ParamId id = self->row_param(self->drag_row_);
-                    const double fraction = self->value_to_fraction(id, self->drag_start_value_) +
-                        delta / track_width;
-                    self->set_row_value(self->drag_row_, self->fraction_to_value(id, fraction));
+                    const double fraction = self->value_to_fraction(self->drag_param_,
+                        self->drag_start_value_) + delta / self->drag_width_;
+                    self->set_drag_value(self->fraction_to_value(self->drag_param_, fraction));
                 } else {
-                    self->hover_row_ = self->hit_row(point);
-                    self->hover_slope_ = self->hit_slope(point);
                     self->refresh();
                 }
                 return 0;
             }
+            case WM_MOUSELEAVE:
+                self->mouse_inside_ = false;
+                self->refresh();
+                return 0;
             case WM_LBUTTONDOWN: {
                 self->cancel_drag();
                 SetFocus(hwnd);
                 const POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
-                const int slope = self->hit_slope(point);
-                if (slope >= 0) {
-                    self->set_slope(slope);
-                    return 0;
-                }
-                const int row = self->hit_row(point);
-                if (row >= 0) {
-                    self->drag_row_ = row;
-                    self->drag_start_x_ = point.x;
-                    self->drag_start_value_ = self->delegate_.parameter_value(self->row_param(row));
-                    self->delegate_.begin_parameter_gesture(self->row_param(row));
-                    SetCapture(hwnd);
-                }
+                const Hit hit = self->hit_test(point);
+                if (hit.kind == HitKind::main_slider || hit.kind == HitKind::lfo_slider)
+                    self->start_drag(hit, point);
+                else
+                    self->activate_button(hit);
                 return 0;
             }
             case WM_LBUTTONUP:
-                if (self->drag_row_ >= 0) {
+                if (self->dragging_) {
                     self->cancel_drag();
-                    ReleaseCapture();
+                    if (GetCapture() == hwnd)
+                        ReleaseCapture();
                 }
                 return 0;
             case WM_LBUTTONDBLCLK: {
                 const POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
-                const int row = self->hit_row(point);
-                if (row >= 0) {
+                const Hit hit = self->hit_test(point);
+                if (hit.kind == HitKind::main_slider || hit.kind == HitKind::lfo_slider) {
                     self->cancel_drag();
-                    const ParamId id = self->row_param(row);
-                    self->delegate_.begin_parameter_gesture(id);
-                    self->set_row_value(row, param_default(id));
-                    self->delegate_.end_parameter_gesture(id);
-                    ReleaseCapture();
+                    self->delegate_.begin_parameter_gesture(hit.id);
+                    self->delegate_.set_parameter_from_gui(hit.id, param_default(hit.id));
+                    self->delegate_.end_parameter_gesture(hit.id);
+                    if (GetCapture() == hwnd)
+                        ReleaseCapture();
+                    self->refresh();
                 }
                 return 0;
             }
             case WM_MOUSEWHEEL: {
                 POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
                 ScreenToClient(hwnd, &point);
-                const double direction = GET_WHEEL_DELTA_WPARAM(wparam) > 0 ? 1.0 : -1.0;
-                const int slope = self->hit_slope(point);
-                if (slope >= 0) {
-                    self->set_slope(slope);
-                    return 0;
-                }
-                const int row = self->hit_row(point);
-                if (row >= 0) {
-                    const ParamId id = self->row_param(row);
-                    const double fraction = self->value_to_fraction(id,
-                        self->delegate_.parameter_value(id)) + direction *
-                        self->wheel_step(id, (wparam & MK_SHIFT) != 0);
-                    self->delegate_.begin_parameter_gesture(id);
-                    self->set_row_value(row, self->fraction_to_value(id, fraction));
-                    self->delegate_.end_parameter_gesture(id);
+                self->mouse_position_ = point;
+                const int direction = GET_WHEEL_DELTA_WPARAM(wparam) > 0 ? 1 : -1;
+                const Hit hit = self->hit_test(point);
+                if (hit.kind == HitKind::main_slider || hit.kind == HitKind::lfo_slider) {
+                    const double fraction = self->value_to_fraction(hit.id,
+                        self->delegate_.parameter_value(hit.id)) + direction *
+                        self->wheel_fraction_step(hit.id, (wparam & MK_SHIFT) != 0);
+                    self->delegate_.begin_parameter_gesture(hit.id);
+                    self->delegate_.set_parameter_from_gui(hit.id,
+                        self->fraction_to_value(hit.id, fraction));
+                    self->delegate_.end_parameter_gesture(hit.id);
+                    self->refresh();
+                } else {
+                    self->activate_button(hit, direction);
                 }
                 return 0;
             }
@@ -604,11 +793,13 @@ private:
     double scale_ = 1.0;
     std::uint32_t width_ = editor_base_width;
     std::uint32_t height_ = editor_base_height;
-    int drag_row_ = -1;
-    int hover_row_ = -1;
-    int hover_slope_ = -1;
+    bool dragging_ = false;
+    ParamId drag_param_ = ParamId::cutoff;
     int drag_start_x_ = 0;
     double drag_start_value_ = 0.0;
+    double drag_width_ = track_width;
+    POINT mouse_position_{};
+    bool mouse_inside_ = false;
 };
 
 bool register_window_class() noexcept {
