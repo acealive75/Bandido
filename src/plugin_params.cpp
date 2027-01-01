@@ -71,8 +71,10 @@ const char* direction_name(std::uint32_t direction) noexcept {
 }
 
 const char* division_name(std::uint32_t division) noexcept {
-    constexpr const char* names[] = {"1/1", "1/2", "1/4", "1/8", "1/16", "1/32"};
-    return names[std::min(division, 5u)];
+    constexpr const char* names[] = {
+        "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "2/1", "3/1", "4/1"
+    };
+    return names[std::min(division, 8u)];
 }
 
 }
@@ -247,7 +249,7 @@ bool Plugin::params_text_to_value_entry(const clap_plugin* plugin, clap_id id,
         }
     }
     if (is_division_param(param)) {
-        for (std::uint32_t index = 0; index < 6; ++index) {
+        for (std::uint32_t index = 0; index < 9; ++index) {
             if (internal::text_equals(text, division_name(index))) {
                 *value = static_cast<double>(index);
                 return true;

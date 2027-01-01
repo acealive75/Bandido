@@ -211,6 +211,19 @@ void test_lfo_waveforms_directions_and_tempo() {
     lfo.reset_phase();
     lfo.advance(125, 1000.0, 120.0);
     require(near(lfo.phase(), 0.5), "1/8 tempo sync runs at 4 Hz at 120 BPM");
+
+    const double long_division_phases[3] = {0.03125, 0.02083333333333333, 0.015625};
+    for (std::uint32_t index = 0; index < 3; ++index) {
+        settings.tempo_division = 6 + index;
+        lfo.set_settings(settings);
+        lfo.reset_phase();
+        lfo.advance(125, 1000.0, 120.0);
+        require(near(lfo.phase(), long_division_phases[index]),
+            "2/1, 3/1 and 4/1 use eight, twelve and sixteen beats");
+    }
+    settings.tempo_division = 99;
+    lfo.set_settings(settings);
+    require(lfo.settings().tempo_division == 8, "tempo division clamps to 4/1");
 }
 
 void test_effective_modulation_and_seek_reset() {

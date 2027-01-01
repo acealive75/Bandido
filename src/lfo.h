@@ -70,7 +70,7 @@ private:
             ? std::clamp(settings.strength, 0.0, 1.0) : 0.5;
         result.phase = std::isfinite(settings.phase)
             ? std::clamp(settings.phase, 0.0, 1.0) : 0.0;
-        result.tempo_division = std::min(settings.tempo_division, 5u);
+        result.tempo_division = std::min(settings.tempo_division, 8u);
         result.shape = LfoShape::sine;
         switch (settings.shape) {
             case LfoShape::sine:
@@ -94,7 +94,7 @@ private:
     double current_frequency(double tempo) const noexcept {
         if (!settings_.tempo_sync)
             return settings_.speed_hz;
-        static constexpr double beats[] = {4.0, 2.0, 1.0, 0.5, 0.25, 0.125};
+        static constexpr double beats[] = {4.0, 2.0, 1.0, 0.5, 0.25, 0.125, 8.0, 12.0, 16.0};
         const double bpm = std::isfinite(tempo) && tempo > 0.0 ? tempo : 120.0;
         return bpm / 60.0 / beats[settings_.tempo_division];
     }

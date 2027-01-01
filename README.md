@@ -40,8 +40,10 @@ Jeder der drei LFOs besitzt eine eigene Sektion und dieselben Einstellungen:
 | Strength | 0–100 % Modulationsstärke |
 | Phase | 0–360° Start- beziehungsweise Phasenversatz |
 | Direction | Negativ, Zentriert oder Positiv |
-| Tempo Sync | Ein/Aus; Teilungen 1/1, 1/2, 1/4, 1/8, 1/16 und 1/32 |
+| Tempo Sync | Ein/Aus; Teilungen 4/1, 3/1, 2/1, 1/1, 1/2, 1/4, 1/8, 1/16 und 1/32 |
 | Phase Reset | Bei Seek/Loop den eigenen Phasenzeiger deterministisch zurücksetzen |
+
+Bei einem 4/4-Takt durchlaufen **2/1, 3/1 und 4/1** einen LFO-Zyklus über **2, 3 beziehungsweise 4 Takte** (8, 12 oder 16 Beats). Die GUI schaltet die Teilungen von lang nach kurz um; gespeicherte Projekte behalten ihre bisherigen Teilungen.
 
 Cutoff wird multiplikativ moduliert, Resonance und Filter Morph additiv. Alle effektiven Werte werden auf ihre sicheren Bereiche begrenzt. Die Basisparameter bleiben dabei unverändert und lassen sich weiter automatisieren.
 

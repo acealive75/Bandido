@@ -89,7 +89,7 @@ constexpr double param_max(ParamId id) noexcept {
         case 1: return 3.0;
         case 2: return 20.0;
         case 5: return 2.0;
-        case 7: return 5.0;
+        case 7: return 8.0;
         default: return 1.0;
     }
 }

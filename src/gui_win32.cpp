@@ -30,6 +30,8 @@ constexpr double panel_height = 270.0;
 constexpr double panel_x[3] = {24.0, 336.0, 648.0};
 constexpr double lfo_track_offset = 86.0;
 constexpr double lfo_track_width = 122.0;
+constexpr int division_count = 9;
+constexpr int division_cycle[division_count] = {8, 7, 6, 0, 1, 2, 3, 4, 5};
 
 HINSTANCE module_handle = nullptr;
 std::mutex module_mutex;
@@ -413,6 +415,17 @@ private:
         if (hit.kind == HitKind::lfo_button) {
             if (hit.slot == 0 || hit.slot == 6 || hit.slot == 8) {
                 value = value >= 0.5 ? 0.0 : 1.0;
+            } else if (hit.slot == 7) {
+                const int current = static_cast<int>(std::lround(value));
+                int position = 0;
+                while (position < division_count && division_cycle[position] != current)
+                    ++position;
+                if (position == division_count)
+                    position = 0;
+                int next = (position + direction) % division_count;
+                if (next < 0)
+                    next += division_count;
+                value = division_cycle[next];
             } else {
                 const int count = static_cast<int>(param_max(hit.id)) + 1;
                 int stepped = static_cast<int>(std::lround(value)) + direction;
@@ -579,9 +592,11 @@ private:
         const bool sync = delegate_.parameter_value(lfo_param(index, 6)) >= 0.5;
         draw_button(dc, layout, lfo_button(index, 6), sync ? L"Sync Ein" : L"Sync Aus",
             sync, same_hit(hover, HitKind::lfo_button, index, 6), 11);
-        const wchar_t* divisions[6] = {L"1/1", L"1/2", L"1/4", L"1/8", L"1/16", L"1/32"};
+        const wchar_t* divisions[division_count] = {
+            L"1/1", L"1/2", L"1/4", L"1/8", L"1/16", L"1/32", L"2/1", L"3/1", L"4/1"
+        };
         const int division = std::clamp(static_cast<int>(std::lround(
-            delegate_.parameter_value(lfo_param(index, 7)))), 0, 5);
+            delegate_.parameter_value(lfo_param(index, 7)))), 0, division_count - 1);
         draw_button(dc, layout, lfo_button(index, 7), divisions[division], sync,
             same_hit(hover, HitKind::lfo_button, index, 7), 11);
         const bool reset = delegate_.parameter_value(lfo_param(index, 8)) >= 0.5;
