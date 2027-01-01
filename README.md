@@ -14,6 +14,7 @@
 - Automatisierbare CLAP-Parameter und Speicherung im REAPER-Projekt
 - Unabhängige Filterzustände für linken und rechten Kanal
 - Kompakte, skalierbare Win32-Oberfläche mit **960 × 720 Pixeln** Basisgröße
+- Echt schwarzer Hintergrund auch in leeren Bereichen und bei undockten Fullscreen-Fenstern
 
 ## Regler
 
@@ -41,12 +42,12 @@ Jeder der drei LFOs besitzt eine eigene Sektion und dieselben Einstellungen:
 | Strength | 0–100 % Modulationsstärke |
 | Phase | 0–360° Start- beziehungsweise Phasenversatz |
 | Direction | Negativ, Zentriert oder Positiv |
-| Tempo Sync | Gemeinsame Einstellung für LFO und SEQ; Teilungen 16/1, 8/1, 4/1, 3/1, 2/1, 1/1, 1/2, 1/4, 1/8, 1/16 und 1/32 |
+| Tempo Sync | Gemeinsame Einstellung für LFO und SEQ; Teilungen 32/1, 16/1, 8/1, 4/1, 2/1, 1/1, 1/2, 1/4, 1/8, 1/16 und 1/32 |
 | Phase Reset | Bei Seek/Loop den eigenen Phasenzeiger deterministisch zurücksetzen |
 
 **Ramp** ist die fallende Gegenform zum Sägezahn. **Random** hält pro LFO-Zyklus einen neuen bipolaren Zufallswert; die drei Panels verwenden unabhängige Folgen, und ein Reset startet die jeweilige Folge reproduzierbar von vorn. **Smooth Random** begrenzt die Ziele auf ±30 % um den neutralen Ausgangswert und überblendet auch einen Extremwechsel in etwa 80 ms.
 
-Bei einem 4/4-Takt stehen **2/1, 3/1, 4/1, 8/1 und 16/1** für **2, 3, 4, 8 beziehungsweise 16 Takte** (8, 12, 16, 32 oder 64 Beats). Die GUI schaltet die Teilungen von lang nach kurz um; gespeicherte Projekte behalten ihre bisherigen Teilungen.
+Bei einem 4/4-Takt stehen **2/1, 4/1, 8/1, 16/1 und 32/1** für **2, 4, 8, 16 beziehungsweise 32 Takte** (8, 16, 32, 64 oder 128 Beats). Die GUI schaltet die Teilungen von lang nach kurz um. **3/1 wurde aus dem Auswahlring entfernt**; ältere Projekte mit dieser Teilung bleiben intern lesbar und behalten ihre bisheriges Timing.
 
 **Swing** ist bei **Sync Ein** für LFO und SEQ gemeinsam verfügbar. Die Presets lauten **Off (50:50), 55:45, 60:40, 67:33 und 75:25**. Lange und kurze Intervalle wechseln sich ab, ihre durchschnittliche Dauer bleibt gleich. **60:40** ist ein vielseitiger Hip-Hop-/Boom-Bap-Ausgangpunkt, **55:45** wirkt dezenter und **67:33 bis 75:25** deutlich stärker geshuffelt. Bei Sync Aus ist Swing wirkungslos und in der GUI gedämpft grau.
 

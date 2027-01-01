@@ -35,6 +35,7 @@ constexpr double sequencer_track_height = 64.0;
 constexpr double sequencer_step_stride = 34.0;
 constexpr double sequencer_step_width = 26.0;
 constexpr int division_count = static_cast<int>(tempo_division_count);
+constexpr int division_ui_count = static_cast<int>(tempo_division_ui_count);
 
 HINSTANCE module_handle = nullptr;
 std::mutex module_mutex;
@@ -469,13 +470,13 @@ private:
                 const auto current = static_cast<std::uint32_t>(std::clamp(
                     static_cast<int>(std::lround(value)), 0, division_count - 1));
                 int position = 0;
-                while (position < division_count && tempo_division_ui_order[position] != current)
+                while (position < division_ui_count && tempo_division_ui_order[position] != current)
                     ++position;
-                if (position == division_count)
-                    position = 0;
-                int next = (position + direction) % division_count;
+                if (position == division_ui_count)
+                    position = direction > 0 ? division_ui_count - 1 : 0;
+                int next = (position + direction) % division_ui_count;
                 if (next < 0)
-                    next += division_count;
+                    next += division_ui_count;
                 value = tempo_division_ui_order[next];
             } else {
                 const int count = static_cast<int>(param_max(hit.id)) + 1;
@@ -527,7 +528,7 @@ private:
         HBITMAP bitmap = CreateCompatibleBitmap(window_dc, width, height);
         HGDIOBJ old_bitmap = SelectObject(dc, bitmap);
         const Layout layout(client);
-        HBRUSH background = CreateSolidBrush(RGB(12, 12, 14));
+        HBRUSH background = CreateSolidBrush(RGB(0, 0, 0));
         FillRect(dc, &client, background);
         DeleteObject(background);
         const Hit hover = mouse_inside_ ? hit_test(mouse_position_) : Hit{};
@@ -635,7 +636,7 @@ private:
     void draw_lfo_panel(HDC dc, const Layout& layout, int index, const Hit& hover) noexcept {
         const double x = panel_x[index];
         const RectD panel{x, panel_y, x + panel_width, panel_y + panel_height};
-        fill_rect(dc, layout.rect(panel), RGB(20, 20, 24));
+        fill_rect(dc, layout.rect(panel), RGB(0, 0, 0));
         frame_rect(dc, layout.rect(panel), RGB(55, 55, 63), layout.length(1));
         const int mode = std::clamp(static_cast<int>(std::lround(
             delegate_.parameter_value(lfo_param(index, 0)))), 0, 2);
@@ -685,7 +686,7 @@ private:
             sync, same_hit(hover, HitKind::lfo_button, index, 6), 10, muted_slot(6));
         const wchar_t* divisions[division_count] = {
             L"1/1", L"1/2", L"1/4", L"1/8", L"1/16", L"1/32",
-            L"2/1", L"3/1", L"4/1", L"8/1", L"16/1"
+            L"2/1", L"3/1", L"4/1", L"8/1", L"16/1", L"32/1"
         };
         const int division = std::clamp(static_cast<int>(std::lround(
             delegate_.parameter_value(lfo_param(index, 7)))), 0, division_count - 1);

@@ -255,10 +255,10 @@ void test_lfo_waveforms_directions_and_tempo() {
     lfo.advance(125, 1000.0, 120.0);
     require(near(lfo.phase(), 0.5), "1/8 tempo sync runs at 4 Hz at 120 BPM");
 
-    const double long_division_phases[5] = {
-        0.03125, 0.02083333333333333, 0.015625, 0.0078125, 0.00390625
+    const double long_division_phases[6] = {
+        0.03125, 0.02083333333333333, 0.015625, 0.0078125, 0.00390625, 0.001953125
     };
-    for (std::uint32_t index = 0; index < 5; ++index) {
+    for (std::uint32_t index = 0; index < 6; ++index) {
         settings.tempo_division = 6 + index;
         lfo.set_settings(settings);
         lfo.reset_phase();
@@ -268,7 +268,11 @@ void test_lfo_waveforms_directions_and_tempo() {
     }
     settings.tempo_division = 99;
     lfo.set_settings(settings);
-    require(lfo.settings().tempo_division == 10, "tempo division clamps to 16/1");
+    require(lfo.settings().tempo_division == 11, "tempo division clamps to 32/1");
+    require(tempo_division_ui_count == 11 && tempo_division_ui_order[0] == 11,
+        "32/1 is the longest selectable division");
+    for (std::uint32_t index = 0; index < tempo_division_ui_count; ++index)
+        require(tempo_division_ui_order[index] != 7, "3/1 is excluded from the selection ring");
 }
 
 void test_swing_timing() {
@@ -402,9 +406,15 @@ void test_sequencer_timing_and_modulation() {
     sequencer.advance(1000, 1000.0, 120.0);
     require(sequencer.position() == 0 && near(sequencer.progress(), 0.03125),
         "16/1 uses 64 beats per sequencer step");
+    settings.tempo_division = 11;
+    sequencer.set_settings(settings);
+    sequencer.reset_position();
+    sequencer.advance(1000, 1000.0, 120.0);
+    require(sequencer.position() == 0 && near(sequencer.progress(), 0.015625),
+        "32/1 uses 128 beats per sequencer step");
     settings.tempo_division = 99;
     sequencer.set_settings(settings);
-    require(sequencer.settings().tempo_division == 10, "sequencer division clamps to 16/1");
+    require(sequencer.settings().tempo_division == 11, "sequencer division clamps to 32/1");
 
     settings.tempo_sync = false;
     settings.speed_hz = 1.0;

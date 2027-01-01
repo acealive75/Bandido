@@ -251,7 +251,7 @@ void test_factory_and_parameters() {
         info.max_value == 6.0 && (info.flags & CLAP_PARAM_IS_STEPPED) != 0,
         "seven waveform shapes are available");
     require(params->get_info(plugin, 30, &info) && info.id == 31 &&
-        info.min_value == 0.0 && info.max_value == 10.0 && info.default_value == 3.0 &&
+        info.min_value == 0.0 && info.max_value == 11.0 && info.default_value == 3.0 &&
         (info.flags & CLAP_PARAM_IS_STEPPED) != 0, "morph LFO division info");
     require(params->get_info(plugin, 31, &info) && info.id == 32 &&
         info.default_value == 1.0 && (info.flags & CLAP_PARAM_IS_STEPPED) != 0,
@@ -332,8 +332,8 @@ void test_factory_and_parameters() {
         std::string(text) == "Centered", "morph LFO direction text");
     require(params->value_to_text(plugin, 31, 4.0, text, sizeof(text)) &&
         std::string(text) == "1/16", "morph LFO division text");
-    const char* long_division_names[5] = {"2/1", "3/1", "4/1", "8/1", "16/1"};
-    for (std::uint32_t index = 0; index < 5; ++index) {
+    const char* long_division_names[6] = {"2/1", "3/1", "4/1", "8/1", "16/1", "32/1"};
+    for (std::uint32_t index = 0; index < 6; ++index) {
         require(params->value_to_text(plugin, 31, 6.0 + index, text, sizeof(text)) &&
             std::string(text) == long_division_names[index], "long LFO division text");
     }
@@ -371,7 +371,7 @@ void test_factory_and_parameters() {
         "morph LFO direction parse");
     require(params->text_to_value(plugin, 31, "1/16", &value) && near(value, 4.0),
         "morph LFO division parse");
-    for (std::uint32_t index = 0; index < 5; ++index) {
+    for (std::uint32_t index = 0; index < 6; ++index) {
         require(params->text_to_value(plugin, 31, long_division_names[index], &value) &&
             near(value, 6.0 + index), "long LFO division parse");
     }
@@ -408,7 +408,7 @@ void test_state_roundtrip() {
     source.set_parameter_from_gui(ParamId::morph_lfo_phase, 0.25);
     source.set_parameter_from_gui(ParamId::morph_lfo_direction, 1.0);
     source.set_parameter_from_gui(ParamId::morph_lfo_tempo_sync, 1.0);
-    source.set_parameter_from_gui(ParamId::morph_lfo_division, 10.0);
+    source.set_parameter_from_gui(ParamId::morph_lfo_division, 11.0);
     source.set_parameter_from_gui(ParamId::morph_lfo_phase_reset, 0.0);
     source.set_parameter_from_gui(ParamId::cutoff_lfo_enabled, 2.0);
     for (std::uint32_t step = 0; step < 8; ++step) {
@@ -445,7 +445,7 @@ void test_state_roundtrip() {
     require(near(restored.parameter_value(ParamId::morph_lfo_speed), 2.5) &&
         near(restored.parameter_value(ParamId::morph_lfo_strength), 0.7) &&
         near(restored.parameter_value(ParamId::morph_lfo_phase), 0.25) &&
-        near(restored.parameter_value(ParamId::morph_lfo_division), 10.0) &&
+        near(restored.parameter_value(ParamId::morph_lfo_division), 11.0) &&
         near(restored.parameter_value(ParamId::morph_lfo_phase_reset), 0.0),
         "morph LFO state restored");
     require(near(restored.parameter_value(ParamId::cutoff_lfo_enabled), 2.0) &&
