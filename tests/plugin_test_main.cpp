@@ -251,8 +251,8 @@ void test_factory_and_parameters() {
         info.max_value == 2.0 && (info.flags & CLAP_PARAM_IS_STEPPED) != 0,
         "morph LFO mode info");
     require(params->get_info(plugin, 23, &info) && info.id == 25 &&
-        info.max_value == 6.0 && (info.flags & CLAP_PARAM_IS_STEPPED) != 0,
-        "seven waveform shapes are available");
+        info.max_value == 9.0 && (info.flags & CLAP_PARAM_IS_STEPPED) != 0,
+        "ten waveform shapes are available");
     require(params->get_info(plugin, 29, &info) && info.id == 31 &&
         info.min_value == 0.0 && info.max_value == 11.0 && info.default_value == 3.0 &&
         (info.flags & CLAP_PARAM_IS_STEPPED) != 0, "morph LFO division info");
@@ -344,6 +344,12 @@ void test_factory_and_parameters() {
         std::string(text) == "Random", "random shape text");
     require(params->value_to_text(plugin, 25, 6.0, text, sizeof(text)) &&
         std::string(text) == "Smooth Random", "smooth random shape text");
+    require(params->value_to_text(plugin, 25, 7.0, text, sizeof(text)) &&
+        std::string(text) == "Saw Soft", "soft saw shape text");
+    require(params->value_to_text(plugin, 25, 8.0, text, sizeof(text)) &&
+        std::string(text) == "Ramp Soft", "soft ramp shape text");
+    require(params->value_to_text(plugin, 25, 9.0, text, sizeof(text)) &&
+        std::string(text) == "Square Soft", "soft square shape text");
     require(params->value_to_text(plugin, 26, 0.5, text, sizeof(text)) &&
         std::string(text) == "0.500 Hz", "morph LFO speed text");
     require(params->value_to_text(plugin, 28, 0.25, text, sizeof(text)) &&
@@ -391,6 +397,12 @@ void test_factory_and_parameters() {
         "random shape parse");
     require(params->text_to_value(plugin, 25, "Smooth Random", &value) && near(value, 6.0),
         "smooth random shape parse");
+    require(params->text_to_value(plugin, 25, "Saw Soft", &value) && near(value, 7.0),
+        "soft saw shape parse");
+    require(params->text_to_value(plugin, 25, "Ramp Soft", &value) && near(value, 8.0),
+        "soft ramp shape parse");
+    require(params->text_to_value(plugin, 25, "Square Soft", &value) && near(value, 9.0),
+        "soft square shape parse");
     require(params->text_to_value(plugin, 29, "Centered", &value) && near(value, 1.0),
         "morph LFO direction parse");
     require(params->text_to_value(plugin, 31, "1/16", &value) && near(value, 4.0),

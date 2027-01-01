@@ -156,7 +156,7 @@ constexpr double param_max(ParamId id) noexcept {
         return 3.0;
     switch (lfo_slot(id)) {
         case 0: return 2.0;
-        case 1: return 6.0;
+        case 1: return 9.0;
         case 2: return 20.0;
         case 5: return 2.0;
         case 7: return static_cast<double>(tempo_division_count - 1);

@@ -83,9 +83,10 @@ bool is_division_param(ParamId id) noexcept {
 
 const char* shape_name(std::uint32_t shape) noexcept {
     constexpr const char* names[] = {
-        "Sine", "Triangle", "Saw", "Square", "Ramp", "Random", "Smooth Random"
+        "Sine", "Triangle", "Saw", "Square", "Ramp", "Random", "Smooth Random",
+        "Saw Soft", "Ramp Soft", "Square Soft"
     };
-    return names[std::min(shape, 6u)];
+    return names[std::min(shape, 9u)];
 }
 
 const char* direction_name(std::uint32_t direction) noexcept {
@@ -291,7 +292,7 @@ bool Plugin::params_text_to_value_entry(const clap_plugin* plugin, clap_id id,
         }
     }
     if (is_shape_param(param)) {
-        for (std::uint32_t index = 0; index < 7; ++index) {
+        for (std::uint32_t index = 0; index < 10; ++index) {
             if (internal::text_equals(text, shape_name(index))) {
                 *value = static_cast<double>(index);
                 return true;

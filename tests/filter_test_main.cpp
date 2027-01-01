@@ -261,6 +261,59 @@ void test_lfo_waveforms_directions_and_tempo() {
     lfo.reset_phase();
     require(near(lfo.advance(0, 1000.0, 120.0), 0.5), "ramp falls from positive to negative");
 
+    settings.shape = LfoShape::saw_soft;
+    settings.direction = LfoDirection::positive;
+    settings.phase = 1.0 - lfo_soft_edge;
+    lfo.set_settings(settings);
+    lfo.reset_phase();
+    require(near(lfo.advance(0, 1000.0, 120.0), 1.0),
+        "soft saw reaches full level before its rounded transition");
+    settings.phase = 1.0 - lfo_soft_edge * 0.5;
+    lfo.set_settings(settings);
+    lfo.reset_phase();
+    require(near(lfo.advance(0, 1000.0, 120.0), 0.5),
+        "soft saw rounds the full-to-zero transition");
+    settings.phase = 1.0;
+    lfo.set_settings(settings);
+    lfo.reset_phase();
+    require(near(lfo.advance(0, 1000.0, 120.0), 0.0),
+        "soft saw reaches zero continuously at the cycle wrap");
+
+    settings.shape = LfoShape::reverse_saw_soft;
+    settings.phase = 0.0;
+    lfo.set_settings(settings);
+    lfo.reset_phase();
+    require(near(lfo.advance(0, 1000.0, 120.0), 1.0),
+        "soft ramp starts at full level");
+    settings.phase = 1.0 - lfo_soft_edge;
+    lfo.set_settings(settings);
+    lfo.reset_phase();
+    require(near(lfo.advance(0, 1000.0, 120.0), 0.0),
+        "soft ramp reaches zero before its rounded return");
+    settings.phase = 1.0 - lfo_soft_edge * 0.5;
+    lfo.set_settings(settings);
+    lfo.reset_phase();
+    require(near(lfo.advance(0, 1000.0, 120.0), 0.5),
+        "soft ramp rounds the zero-to-full transition");
+
+    settings.shape = LfoShape::square_soft;
+    settings.direction = LfoDirection::centered;
+    settings.phase = 0.25;
+    lfo.set_settings(settings);
+    lfo.reset_phase();
+    require(near(lfo.advance(0, 1000.0, 120.0), -std::tanh(3.0)),
+        "soft square has a rounded negative plateau");
+    settings.phase = 0.5;
+    lfo.set_settings(settings);
+    lfo.reset_phase();
+    require(near(lfo.advance(0, 1000.0, 120.0), 0.0),
+        "soft square crosses zero smoothly");
+    settings.phase = 0.75;
+    lfo.set_settings(settings);
+    lfo.reset_phase();
+    require(near(lfo.advance(0, 1000.0, 120.0), std::tanh(3.0)),
+        "soft square has a rounded positive plateau");
+
     settings.shape = LfoShape::random;
     settings.phase = 0.0;
     lfo.set_stream(42);

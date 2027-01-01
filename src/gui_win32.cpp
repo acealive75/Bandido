@@ -1,4 +1,5 @@
 #include "gui.h"
+#include "lfo.h"
 
 #include <windows.h>
 #include <windowsx.h>
@@ -704,7 +705,7 @@ private:
         draw_button(dc, layout, lfo_button(index, 0), modes[mode], mode != 0,
             same_hit(hover, HitKind::lfo_button, index, 0), 10, off);
         const int shape = std::clamp(static_cast<int>(std::lround(
-            delegate_.parameter_value(lfo_param(index, 1)))), 0, 6);
+            delegate_.parameter_value(lfo_param(index, 1)))), 0, 9);
         draw_waveform_button(dc, layout, lfo_button(index, 1), shape,
             same_hit(hover, HitKind::lfo_button, index, 1), muted_slot(1));
         for (int slot = 2; slot <= 4; ++slot) {
@@ -748,8 +749,9 @@ private:
 
     void draw_waveform_button(HDC dc, const Layout& layout, const RectD& bounds,
         int shape, bool hover, bool muted) noexcept {
-        const wchar_t* names[7] = {
-            L"Sinus", L"Dreieck", L"Säge", L"Rechteck", L"Ramp", L"Random", L"Smooth Random"
+        const wchar_t* names[10] = {
+            L"Sinus", L"Dreieck", L"Säge", L"Rechteck", L"Ramp", L"Random", L"Smooth Random",
+            L"Saw Soft", L"Ramp Soft", L"Square Soft"
         };
         RECT rect = layout.rect(bounds);
         fill_rect(dc, rect, muted ? (hover ? RGB(45, 45, 50) : RGB(30, 30, 34)) :
@@ -808,8 +810,14 @@ private:
                     wave = position < 0.5 ? 4.0 * position - 1.0 : 3.0 - 4.0 * position;
                 else if (shape == 2)
                     wave = 2.0 * position - 1.0;
-                else
+                else if (shape == 4)
                     wave = 1.0 - 2.0 * position;
+                else if (shape == 7)
+                    wave = soft_saw_wave(position);
+                else if (shape == 8)
+                    wave = soft_ramp_wave(position);
+                else
+                    wave = soft_square_wave(position);
                 const int x = left + static_cast<int>(std::lround((right - left) * position));
                 const int y = static_cast<int>(std::lround(middle - wave * amplitude));
                 if (index == 0)

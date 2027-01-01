@@ -48,7 +48,7 @@ Jeder der drei LFOs besitzt eine eigene Sektion und dieselben Einstellungen:
 | Einstellung | Auswahl |
 |---|---|
 | Mode | **LFO Aus**, **LFO An** oder **SEQ**; ein Klick schaltet weiter |
-| Shape | Sinus, Dreieck, Sägezahn, Rechteck, Ramp, Random oder Smooth Random; als Name und dünne Liniengrafik |
+| Shape | Sinus, Dreieck, Sägezahn, Rechteck, Ramp, Random, Smooth Random, Saw Soft, Ramp Soft oder Square Soft; als Name und dünne Liniengrafik |
 | Speed | 0,01–20 Hz, logarithmische Reglerskala |
 | Strength | 0–100 % Modulationsstärke |
 | Phase | 0–360° Start- beziehungsweise Phasenversatz |
@@ -56,7 +56,7 @@ Jeder der drei LFOs besitzt eine eigene Sektion und dieselben Einstellungen:
 | Tempo Sync | Gemeinsame Einstellung für LFO und SEQ; Teilungen 32/1, 16/1, 8/1, 4/1, 2/1, 1/1, 1/2, 1/4, 1/8, 1/16 und 1/32 |
 | Phase Reset | Bei Seek/Loop den eigenen Phasenzeiger deterministisch zurücksetzen |
 
-**Ramp** ist die fallende Gegenform zum Sägezahn. **Random** hält pro LFO-Zyklus einen neuen bipolaren Zufallswert; die drei Panels verwenden unabhängige Folgen, und ein Reset startet die jeweilige Folge reproduzierbar von vorn. **Smooth Random** begrenzt die Ziele auf ±30 % um den neutralen Ausgangswert und überblendet auch einen Extremwechsel in etwa 80 ms.
+**Ramp** ist die fallende Gegenform zum Sägezahn. **Saw Soft** und **Ramp Soft** ersetzen den harten Zyklussprung durch eine Smoothstep-Rundung über die letzten 12 % der Periode: Saw Soft kehrt weich von Voll zu Null zurück, Ramp Soft führt spiegelbildlich weich von Null zu Voll. **Square Soft** rundet beide Rechteckflanken mit einer `tanh`-Kurve ab. **Random** hält pro LFO-Zyklus einen neuen bipolaren Zufallswert; die drei Panels verwenden unabhängige Folgen, und ein Reset startet die jeweilige Folge reproduzierbar von vorn. **Smooth Random** begrenzt die Ziele auf ±30 % um den neutralen Ausgangswert und überblendet auch einen Extremwechsel in etwa 80 ms.
 
 Bei einem 4/4-Takt stehen **2/1, 4/1, 8/1, 16/1 und 32/1** für **2, 4, 8, 16 beziehungsweise 32 Takte** (8, 16, 32, 64 oder 128 Beats). Die GUI schaltet die Teilungen von lang nach kurz um. **3/1 wurde aus dem Auswahlring entfernt**; ältere Projekte mit dieser Teilung bleiben intern lesbar und behalten ihre bisheriges Timing.
 
@@ -127,7 +127,7 @@ Danach REAPER neu starten und **Bandido - Vintage Auto Filter 24dB 4Pole** als A
 
 ## Tests und Entwicklung
 
-Die Tests decken Filtermodi und Morph-Zwischenwerte, alle sieben LFO-Wellenformen einschließlich Ramp, reproduzierbarem Random und begrenztem Smooth Random, alle Richtungen, kurze und lange Tempo-Teilungen, Swing-Intervalle, Sequencer-Schrittwechsel und Wrap, Glide-Zeiten, gemeinsamen Sync, freien Speed, Seek-Reset, effektive Cutoff-/Resonance-/Morph-Modulation, unveränderte Basiswerte, Parametersicherheit, Stereo-Trennung, exaktem **Drive-0-Bypass**, dem eigenen asymmetrischen **Filter Drive** und seiner hörbaren Sättigung auch ohne Resonance, **Input-Gain-Verstärkung und -Absenkung vor dem Filter**, **Volume-Out-Verstärkung und -Absenkung hinter dem Filter**, Peak-Meter und deren Abfall, CLAP-Metadaten, Textkonvertierung, Automation-Wiederholung, Mono-/Stereo-Verarbeitung sowie aktuelle und ältere Projekt-Stände ab. Das aktuelle Projektformat ist Version 11 mit 63 Parametern; Versionen 1–10 bleiben ladbar. Der entfernte Slope-Parameter wird beim Laden ignoriert; das Filter arbeitet immer mit **24dB 4Pole**. Der entfernte Drive-Mode-Parameter aus Version 9 wird ebenfalls ignoriert.
+Die Tests decken Filtermodi und Morph-Zwischenwerte, alle zehn LFO-Wellenformen einschließlich Ramp, Saw Soft, Ramp Soft und Square Soft, reproduzierbarem Random und begrenztem Smooth Random, alle Richtungen, kurze und lange Tempo-Teilungen, Swing-Intervalle, Sequencer-Schrittwechsel und Wrap, Glide-Zeiten, gemeinsamen Sync, freien Speed, Seek-Reset, effektive Cutoff-/Resonance-/Morph-Modulation, unveränderte Basiswerte, Parametersicherheit, Stereo-Trennung, exaktem **Drive-0-Bypass**, dem eigenen asymmetrischen **Filter Drive** und seiner hörbaren Sättigung auch ohne Resonance, **Input-Gain-Verstärkung und -Absenkung vor dem Filter**, **Volume-Out-Verstärkung und -Absenkung hinter dem Filter**, Peak-Meter und deren Abfall, CLAP-Metadaten, Textkonvertierung, Automation-Wiederholung, Mono-/Stereo-Verarbeitung sowie aktuelle und ältere Projekt-Stände ab. Das aktuelle Projektformat ist Version 11 mit 63 Parametern; Versionen 1–10 bleiben ladbar. Der entfernte Slope-Parameter wird beim Laden ignoriert; das Filter arbeitet immer mit **24dB 4Pole**. Der entfernte Drive-Mode-Parameter aus Version 9 wird ebenfalls ignoriert.
 
 Unter Linux ist die Oberfläche nur ein Stub; der Windows-Build enthält die echte Win32-Oberfläche. GitHub Actions prüft Builds und Tests mit MSVC unter Windows und GNU C++ unter Linux.
 

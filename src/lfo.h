@@ -15,7 +15,10 @@ enum class LfoShape : std::uint32_t {
     square = 3,
     reverse_saw = 4,
     random = 5,
-    smooth_random = 6
+    smooth_random = 6,
+    saw_soft = 7,
+    reverse_saw_soft = 8,
+    square_soft = 9
 };
 
 enum class LfoDirection : std::uint32_t {
@@ -23,6 +26,29 @@ enum class LfoDirection : std::uint32_t {
     centered = 1,
     positive = 2
 };
+
+constexpr double lfo_soft_edge = 0.12;
+
+inline double smooth_step(double value) noexcept {
+    value = std::clamp(value, 0.0, 1.0);
+    return value * value * (3.0 - 2.0 * value);
+}
+
+inline double soft_saw_wave(double position) noexcept {
+    position -= std::floor(position);
+    const double linear_end = 1.0 - lfo_soft_edge;
+    if (position < linear_end)
+        return 2.0 * (position / linear_end) - 1.0;
+    return 1.0 - 2.0 * smooth_step((position - linear_end) / lfo_soft_edge);
+}
+
+inline double soft_ramp_wave(double position) noexcept {
+    return -soft_saw_wave(position);
+}
+
+inline double soft_square_wave(double position) noexcept {
+    return -std::tanh(3.0 * std::sin(position * 6.28318530717958647692));
+}
 
 struct LfoSettings {
     bool enabled = false;
@@ -121,6 +147,9 @@ private:
             case LfoShape::reverse_saw:
             case LfoShape::random:
             case LfoShape::smooth_random:
+            case LfoShape::saw_soft:
+            case LfoShape::reverse_saw_soft:
+            case LfoShape::square_soft:
                 result.shape = settings.shape;
                 break;
         }
@@ -175,6 +204,15 @@ private:
                 break;
             case LfoShape::smooth_random:
                 wave = smooth_value_;
+                break;
+            case LfoShape::saw_soft:
+                wave = soft_saw_wave(position);
+                break;
+            case LfoShape::reverse_saw_soft:
+                wave = soft_ramp_wave(position);
+                break;
+            case LfoShape::square_soft:
+                wave = soft_square_wave(position);
                 break;
         }
         switch (settings_.direction) {
