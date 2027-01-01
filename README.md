@@ -1,5 +1,9 @@
 # Bandido - Vintage Auto Filter 24dB 4Pole
 
+![Bandido – Vintage Auto Filter 24dB 4Pole](https://github.com/acealive75/Bandido/releases/download/v0.1.0/Bandido-GUI.png)
+
+**[Klangdemo anhören oder herunterladen (MP3)](https://github.com/acealive75/Bandido/releases/download/v0.1.0/Bandido-Demo.mp3)** · **[Windows-x64-Release v0.1.0](https://github.com/acealive75/Bandido/releases/tag/v0.1.0)**
+
 **Bandido - Vintage Auto Filter 24dB 4Pole** ist ein eigenständiges Stereo-CLAP-Audiofilter für Windows 11 und REAPER 7. Es wird als Audio-Effekt in eine vorhandene Spur eingefügt, nicht als Instrument. Die Oberfläche ist groß, skalierbar und in einem schlichten Dark/Orange-Design gehalten.
 
 ## Funktionen
