@@ -564,9 +564,9 @@ private:
         DeleteObject(background);
         const Hit hover = mouse_inside_ ? hit_test(mouse_position_) : Hit{};
 
-        draw_text(dc, layout, L"BANDIDO", layout.rect(32, 12, 400, 42),
+        draw_text(dc, layout, L"BANDIDO", layout.rect(32, 12, 170, 42),
             24, RGB(170, 170, 178), true, DT_LEFT);
-        draw_text(dc, layout, L"VINTAGE AUTO FILTER", layout.rect(32, 44, 500, 68),
+        draw_text(dc, layout, L"VINTAGE AUTO FILTER", layout.rect(172, 12, 500, 42),
             14, RGB(255, 183, 77), true, DT_LEFT);
         draw_main_row(dc, layout, 0, L"Cutoff", hover);
         draw_main_row(dc, layout, 1, L"Resonance", hover);
