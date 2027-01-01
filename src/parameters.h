@@ -72,10 +72,11 @@ enum class ParamId : std::uint32_t {
     resonance_swing = 61,
     morph_swing = 62,
     output_volume = 63,
-    input_volume = 64
+    input_volume = 64,
+    drive_mode = 65
 };
 
-constexpr std::uint32_t param_count = 64;
+constexpr std::uint32_t param_count = 65;
 
 constexpr int param_index(ParamId id) noexcept {
     const auto value = static_cast<std::uint32_t>(id);
@@ -125,7 +126,7 @@ constexpr bool is_volume_param(ParamId id) noexcept {
 }
 
 constexpr bool is_stepped_param(ParamId id) noexcept {
-    if (id == ParamId::slope || sequencer_glide_group(id) >= 0)
+    if (id == ParamId::slope || id == ParamId::drive_mode || sequencer_glide_group(id) >= 0)
         return true;
     const int slot = lfo_slot(id);
     return slot == 0 || slot == 1 || slot == 5 || slot == 6 || slot == 7 || slot == 8;
@@ -146,6 +147,8 @@ constexpr double param_max(ParamId id) noexcept {
         return 2.0;
     if (is_volume_param(id))
         return 12.0;
+    if (id == ParamId::drive_mode)
+        return 2.0;
     if (sequencer_glide_group(id) >= 0)
         return 3.0;
     switch (lfo_slot(id)) {
@@ -215,6 +218,7 @@ constexpr const char* param_name(ParamId id) noexcept {
         case ParamId::morph: return "Filter Morph";
         case ParamId::output_volume: return "Volume Out";
         case ParamId::input_volume: return "Input Gain";
+        case ParamId::drive_mode: return "Drive Mode";
         default: break;
     }
     const int group = lfo_group(id);
@@ -243,6 +247,8 @@ constexpr const char* param_module(ParamId id) noexcept {
     const int swing = swing_group(id);
     if (swing >= 0)
         return lfo_param_modules[swing];
+    if (id == ParamId::drive_mode)
+        return "Drive";
     if (id == ParamId::input_volume)
         return "Input";
     if (id == ParamId::output_volume)

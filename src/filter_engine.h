@@ -12,15 +12,65 @@
 
 namespace bandido {
 
+enum class DriveMode : std::uint8_t {
+    vintage_overdrive = 0,
+    tape_saturation = 1,
+    soft_clip = 2
+};
+
 struct FilterSettings {
     double cutoff = 1000.0;
     double resonance = 0.1;
     double drive = 0.0;
+    DriveMode drive_mode = DriveMode::vintage_overdrive;
     double input_volume_db = 0.0;
     double output_volume_db = 0.0;
     double morph = 0.0;
     bool high_slope = true;
 };
+
+inline double soft_clip_drive(double input, double amount) noexcept {
+    if (!std::isfinite(input))
+        return 0.0;
+    if (!std::isfinite(amount) || amount <= 0.0)
+        return input;
+    amount = std::clamp(amount, 0.0, 1.0);
+    const double gain = 1.0 + 4.0 * amount;
+    const double wet = std::tanh(input * gain) * (1.0 + amount) / gain;
+    return input + (wet - input) * amount;
+}
+
+inline double vintage_overdrive(double input, double amount) noexcept {
+    if (!std::isfinite(input))
+        return 0.0;
+    if (!std::isfinite(amount) || amount <= 0.0)
+        return input;
+    amount = std::clamp(amount, 0.0, 1.0);
+    const double gain = 1.0 + 5.0 * amount;
+    const double bias = 0.18 * amount;
+    const double wet = (std::tanh(input * gain + bias) - std::tanh(bias)) *
+        (1.0 + 0.8 * amount) / gain;
+    return input + (wet - input) * amount;
+}
+
+inline double tape_saturation(double input, double amount) noexcept {
+    if (!std::isfinite(input))
+        return 0.0;
+    if (!std::isfinite(amount) || amount <= 0.0)
+        return input;
+    amount = std::clamp(amount, 0.0, 1.0);
+    const double gain = 1.0 + 3.0 * amount;
+    const double wet = std::tanh(input * gain) * (1.0 + 0.65 * amount) / gain;
+    return input + (wet - input) * amount;
+}
+
+inline double apply_drive(double input, double amount, DriveMode mode) noexcept {
+    switch (mode) {
+        case DriveMode::vintage_overdrive: return vintage_overdrive(input, amount);
+        case DriveMode::tape_saturation: return tape_saturation(input, amount);
+        default: return soft_clip_drive(input, amount);
+    }
+}
 
 class FilterEngine {
 public:
@@ -39,6 +89,7 @@ public:
             lfo.reset_phase();
         for (auto& sequencer : sequencers_)
             sequencer.reset_position();
+        tape_tone_.fill(0.0);
         apply_settings(settings_);
     }
 
@@ -49,6 +100,7 @@ public:
             lfo.reset_phase();
         for (auto& sequencer : sequencers_)
             sequencer.reset_position();
+        tape_tone_.fill(0.0);
         apply_settings(settings_);
     }
 
@@ -175,6 +227,10 @@ private:
             ? std::clamp(settings.resonance, 0.0, 1.0) : 0.1;
         result.drive = std::isfinite(settings.drive)
             ? std::clamp(settings.drive, 0.0, 1.0) : 0.0;
+        if (result.drive_mode != DriveMode::vintage_overdrive &&
+            result.drive_mode != DriveMode::tape_saturation &&
+            result.drive_mode != DriveMode::soft_clip)
+            result.drive_mode = DriveMode::vintage_overdrive;
         result.input_volume_db = std::isfinite(settings.input_volume_db)
             ? std::clamp(settings.input_volume_db, -60.0, 12.0) : 0.0;
         result.output_volume_db = std::isfinite(settings.output_volume_db)
@@ -188,6 +244,13 @@ private:
         effective_settings_ = sanitize(settings);
         input_gain_ = std::pow(10.0, effective_settings_.input_volume_db / 20.0);
         output_gain_ = std::pow(10.0, effective_settings_.output_volume_db / 20.0);
+        const bool tape_active = effective_settings_.drive_mode == DriveMode::tape_saturation &&
+            effective_settings_.drive > 0.0;
+        if (!tape_active)
+            tape_tone_.fill(0.0);
+        const double tape_cutoff = std::min(20000.0 - 14000.0 * effective_settings_.drive,
+            0.45 * sample_rate_);
+        tape_tone_coefficient_ = 1.0 - std::exp(-6.283185307179586 * tape_cutoff / sample_rate_);
         const auto coefficients = coefficients_for(effective_settings_.morph,
             effective_settings_.high_slope);
         for (auto& filter : filters_) {
@@ -204,15 +267,27 @@ private:
             if (left != nullptr) {
                 const double input = std::isfinite(static_cast<double>(left[index]))
                     ? static_cast<double>(left[index]) : 0.0;
-                const double filtered = filters_[0].process(input * input_gain_,
-                    effective_settings_.drive);
+                double driven = apply_drive(input * input_gain_, effective_settings_.drive,
+                    effective_settings_.drive_mode);
+                if (effective_settings_.drive_mode == DriveMode::tape_saturation &&
+                    effective_settings_.drive > 0.0) {
+                    tape_tone_[0] += tape_tone_coefficient_ * (driven - tape_tone_[0]);
+                    driven = tape_tone_[0];
+                }
+                const double filtered = filters_[0].process(driven);
                 left[index] = static_cast<T>(filtered * output_gain_);
             }
             if (right != nullptr) {
                 const double input = std::isfinite(static_cast<double>(right[index]))
                     ? static_cast<double>(right[index]) : 0.0;
-                const double filtered = filters_[1].process(input * input_gain_,
-                    effective_settings_.drive);
+                double driven = apply_drive(input * input_gain_, effective_settings_.drive,
+                    effective_settings_.drive_mode);
+                if (effective_settings_.drive_mode == DriveMode::tape_saturation &&
+                    effective_settings_.drive > 0.0) {
+                    tape_tone_[1] += tape_tone_coefficient_ * (driven - tape_tone_[1]);
+                    driven = tape_tone_[1];
+                }
+                const double filtered = filters_[1].process(driven);
                 right[index] = static_cast<T>(filtered * output_gain_);
             }
         }
@@ -225,6 +300,8 @@ private:
     FilterSettings effective_settings_{};
     double input_gain_ = 1.0;
     double output_gain_ = 1.0;
+    std::array<double, 2> tape_tone_{};
+    double tape_tone_coefficient_ = 0.0;
     double sample_rate_ = 48000.0;
     double tempo_ = 120.0;
 };

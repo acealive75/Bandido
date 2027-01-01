@@ -290,6 +290,8 @@ FilterSettings Plugin::current_settings() const noexcept {
     settings.cutoff = parameter_value(ParamId::cutoff);
     settings.resonance = parameter_value(ParamId::resonance);
     settings.drive = parameter_value(ParamId::drive);
+    settings.drive_mode = static_cast<DriveMode>(static_cast<std::uint32_t>(
+        parameter_value(ParamId::drive_mode)));
     settings.input_volume_db = parameter_value(ParamId::input_volume);
     settings.output_volume_db = parameter_value(ParamId::output_volume);
     settings.morph = parameter_value(ParamId::morph);

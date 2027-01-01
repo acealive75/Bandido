@@ -28,10 +28,10 @@ constexpr double meter_bottom = 342.0;
 constexpr double left_meter_x = -34.0;
 constexpr double right_meter_x = content_base_width + 24.0;
 constexpr double meter_width = 10.0;
-constexpr double slope_x = 650.0;
+constexpr double slope_x = 790.0;
 constexpr double slope_y = 24.0;
 constexpr double slope_height = 30.0;
-constexpr double slope_button_width = 134.0;
+constexpr double slope_button_width = 64.0;
 constexpr double panel_y = 356.0;
 constexpr double panel_width = 300.0;
 constexpr double panel_height = 322.0;
@@ -111,6 +111,7 @@ enum class HitKind {
     none,
     main_slider,
     slope,
+    drive_mode,
     lfo_slider,
     lfo_button,
     sequencer_slider,
@@ -276,6 +277,16 @@ private:
             track_x + track_width, row_y[row] + 4.0 + track_height};
     }
 
+    RectD drive_mode_row(int mode) const noexcept {
+        const double top = 6.0 + mode * 18.0;
+        return RectD{516.0, top, 736.0, top + 16.0};
+    }
+
+    RectD drive_mode_radio(int mode) const noexcept {
+        const double top = 6.0 + mode * 18.0;
+        return RectD{520.0, top + 3.0, 530.0, top + 13.0};
+    }
+
     RectD slope_button(int button) const noexcept {
         const double left = slope_x + button * (slope_button_width + 10.0);
         return RectD{left, slope_y, left + slope_button_width, slope_y + slope_height};
@@ -327,6 +338,10 @@ private:
         GetClientRect(hwnd_, &client);
         const Layout layout(client);
         const POINT point = layout.point(client_point);
+        for (int mode = 0; mode < 3; ++mode) {
+            if (inside(point, drive_mode_row(mode)))
+                return Hit{HitKind::drive_mode, mode, -1, ParamId::drive_mode};
+        }
         for (int row = 0; row < 6; ++row) {
             const double bottom = row_y[row] + (row == 3 ? 46.0 : 36.0);
             if (inside(point, RectD{track_x - 12.0, row_y[row] - 6.0,
@@ -471,12 +486,15 @@ private:
     }
 
     void activate_button(const Hit& hit, int direction = 1) noexcept {
-        if (hit.kind != HitKind::slope && hit.kind != HitKind::lfo_button &&
-            hit.kind != HitKind::sequencer_glide && hit.kind != HitKind::sync_swing)
+        if (hit.kind != HitKind::slope && hit.kind != HitKind::drive_mode &&
+            hit.kind != HitKind::lfo_button && hit.kind != HitKind::sequencer_glide &&
+            hit.kind != HitKind::sync_swing)
             return;
         double value = hit.kind == HitKind::slope ? hit.index :
             delegate_.parameter_value(hit.id);
-        if (hit.kind == HitKind::lfo_button) {
+        if (hit.kind == HitKind::drive_mode) {
+            value = hit.index;
+        } else if (hit.kind == HitKind::lfo_button) {
             if (hit.slot == 6 || hit.slot == 8) {
                 value = value >= 0.5 ? 0.0 : 1.0;
             } else if (hit.slot == 7) {
@@ -556,6 +574,7 @@ private:
         draw_main_row(dc, layout, 3, L"Filter Morph", hover);
         draw_main_row(dc, layout, 4, L"Input Gain", hover);
         draw_main_row(dc, layout, 5, L"Volume Out", hover);
+        draw_drive_modes(dc, layout, hover);
         draw_slope(dc, layout, hover);
         draw_meters(dc, layout);
         for (int index = 0; index < 3; ++index)
@@ -687,14 +706,39 @@ private:
         }
     }
 
+    void draw_drive_modes(HDC dc, const Layout& layout, const Hit& hover) noexcept {
+        const wchar_t* labels[3] = {L"Filter Drive", L"Hot Tape", L"Analogue Clip"};
+        const int selected = std::clamp(static_cast<int>(std::lround(
+            delegate_.parameter_value(ParamId::drive_mode))), 0, 2);
+        for (int mode = 0; mode < 3; ++mode) {
+            const bool active = mode == selected;
+            const bool hovered = same_hit(hover, HitKind::drive_mode, mode, -1);
+            const COLORREF color = active ? RGB(255, 183, 77) :
+                hovered ? RGB(225, 225, 230) : RGB(135, 135, 145);
+            const RECT radio = layout.rect(drive_mode_radio(mode));
+            HPEN pen = CreatePen(PS_SOLID, 1, color);
+            HBRUSH brush = CreateSolidBrush(active ? RGB(255, 183, 77) : RGB(0, 0, 0));
+            const HGDIOBJ old_pen = SelectObject(dc, pen);
+            const HGDIOBJ old_brush = SelectObject(dc, brush);
+            Ellipse(dc, radio.left, radio.top, radio.right, radio.bottom);
+            SelectObject(dc, old_brush);
+            SelectObject(dc, old_pen);
+            DeleteObject(brush);
+            DeleteObject(pen);
+            const double top = 6.0 + mode * 18.0;
+            draw_text(dc, layout, labels[mode], layout.rect(538, top, 736, top + 16),
+                9, color, active, DT_LEFT);
+        }
+    }
+
     void draw_slope(HDC dc, const Layout& layout, const Hit& hover) noexcept {
-        draw_text(dc, layout, L"Slope", layout.rect(520, slope_y - 4, 630, slope_y + 34),
-            14, RGB(225, 225, 230), true, DT_RIGHT);
+        draw_text(dc, layout, L"Slope", layout.rect(742, slope_y - 4, 780, slope_y + 34),
+            11, RGB(225, 225, 230), true, DT_RIGHT);
         const int selected = delegate_.parameter_value(ParamId::slope) >= 0.5 ? 1 : 0;
         const wchar_t* labels[2] = {L"12 dB", L"24 dB"};
         for (int button = 0; button < 2; ++button) {
             draw_button(dc, layout, slope_button(button), labels[button], selected == button,
-                same_hit(hover, HitKind::slope, button, -1), 15);
+                same_hit(hover, HitKind::slope, button, -1), 11);
         }
     }
 

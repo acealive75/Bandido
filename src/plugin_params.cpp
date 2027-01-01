@@ -11,7 +11,7 @@
 namespace bandido {
 namespace {
 
-constexpr std::uint32_t state_version = 8;
+constexpr std::uint32_t state_version = 9;
 constexpr std::size_t state_header_v1_size = 48;
 constexpr std::size_t state_header_v2_size = 192;
 constexpr std::size_t state_header_v3_size = 264;
@@ -19,7 +19,8 @@ constexpr std::size_t state_header_v4_size = 456;
 constexpr std::size_t state_header_v5_size = 480;
 constexpr std::size_t state_header_v6_size = 504;
 constexpr std::size_t state_header_v7_size = 512;
-constexpr std::size_t state_header_size = 520;
+constexpr std::size_t state_header_v8_size = 520;
+constexpr std::size_t state_header_size = 528;
 
 bool parse_number(const char* text, double& value, const char*& end) noexcept {
     char* parsed_end = nullptr;
@@ -145,6 +146,11 @@ bool Plugin::params_value_to_text_entry(const clap_plugin* plugin, clap_id id, d
             std::snprintf(out, capacity, "%.0f Hz", value);
         return true;
     }
+    if (param == ParamId::drive_mode) {
+        internal::copy_text(out, capacity, value >= 1.5 ? "Analogue Clip" :
+            value >= 0.5 ? "Hot Tape" : "Filter Drive");
+        return true;
+    }
     if (is_volume_param(param)) {
         std::snprintf(out, capacity, "%.1f dB", value);
         return true;
@@ -221,6 +227,27 @@ bool Plugin::params_text_to_value_entry(const clap_plugin* plugin, clap_id id,
     if (*text == '\0')
         return false;
 
+    if (param == ParamId::drive_mode) {
+        if (internal::text_equals(text, "Filter Drive") ||
+            internal::text_equals(text, "Vintage Drive") ||
+            internal::text_equals(text, "Vintage") ||
+            internal::text_equals(text, "Vintage Overdrive")) {
+            *value = 0.0;
+            return true;
+        }
+        if (internal::text_equals(text, "Hot Tape") ||
+            internal::text_equals(text, "Tape") ||
+            internal::text_equals(text, "Tape Saturation")) {
+            *value = 1.0;
+            return true;
+        }
+        if (internal::text_equals(text, "Analogue Clip") ||
+            internal::text_equals(text, "Soft Clip")) {
+            *value = 2.0;
+            return true;
+        }
+        return false;
+    }
     if (param == ParamId::slope) {
         if (internal::text_equals(text, "12") || internal::text_equals(text, "12 dB")) {
             *value = 0.0;
@@ -475,6 +502,9 @@ bool Plugin::state_load_entry(const clap_plugin* plugin, const clap_istream* str
         } else if (version == 7) {
             header_size = state_header_v7_size;
             value_count = 63;
+        } else if (version == 8) {
+            header_size = state_header_v8_size;
+            value_count = 64;
         } else if (version == state_version) {
             header_size = state_header_size;
             value_count = param_count;
