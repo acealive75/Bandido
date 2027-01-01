@@ -11,10 +11,11 @@
 namespace bandido {
 namespace {
 
-constexpr std::uint32_t state_version = 3;
+constexpr std::uint32_t state_version = 4;
 constexpr std::size_t state_header_v1_size = 48;
 constexpr std::size_t state_header_v2_size = 192;
-constexpr std::size_t state_header_size = 264;
+constexpr std::size_t state_header_v3_size = 264;
+constexpr std::size_t state_header_size = 456;
 
 bool parse_number(const char* text, double& value, const char*& end) noexcept {
     char* parsed_end = nullptr;
@@ -43,9 +44,13 @@ bool is_phase_param(ParamId id) noexcept {
     return lfo_slot(id) == 4;
 }
 
+bool is_mode_param(ParamId id) noexcept {
+    return lfo_slot(id) == 0;
+}
+
 bool is_toggle_param(ParamId id) noexcept {
     const int slot = lfo_slot(id);
-    return slot == 0 || slot == 6 || slot == 8;
+    return slot == 6 || slot == 8;
 }
 
 bool is_shape_param(ParamId id) noexcept {
@@ -71,10 +76,7 @@ const char* direction_name(std::uint32_t direction) noexcept {
 }
 
 const char* division_name(std::uint32_t division) noexcept {
-    constexpr const char* names[] = {
-        "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "2/1", "3/1", "4/1"
-    };
-    return names[std::min(division, 8u)];
+    return tempo_division_names[std::min(division, tempo_division_count - 1)];
 }
 
 }
@@ -122,6 +124,10 @@ bool Plugin::params_value_to_text_entry(const clap_plugin* plugin, clap_id id, d
             std::snprintf(out, capacity, "%.2f kHz", value / 1000.0);
         else
             std::snprintf(out, capacity, "%.0f Hz", value);
+        return true;
+    }
+    if (is_mode_param(param)) {
+        internal::copy_text(out, capacity, value >= 1.5 ? "SEQ" : value >= 0.5 ? "Ein" : "Aus");
         return true;
     }
     if (is_strength_param(param)) {
@@ -222,6 +228,21 @@ bool Plugin::params_text_to_value_entry(const clap_plugin* plugin, clap_id id,
         }
     }
 
+    if (is_mode_param(param)) {
+        if (internal::text_equals(text, "SEQ")) {
+            *value = 2.0;
+            return true;
+        }
+        if (internal::text_equals(text, "Ein") || internal::text_equals(text, "On") ||
+            internal::text_equals(text, "An")) {
+            *value = 1.0;
+            return true;
+        }
+        if (internal::text_equals(text, "Aus") || internal::text_equals(text, "Off")) {
+            *value = 0.0;
+            return true;
+        }
+    }
     if (is_toggle_param(param)) {
         if (internal::text_equals(text, "Ein") || internal::text_equals(text, "On")) {
             *value = 1.0;
@@ -249,7 +270,7 @@ bool Plugin::params_text_to_value_entry(const clap_plugin* plugin, clap_id id,
         }
     }
     if (is_division_param(param)) {
-        for (std::uint32_t index = 0; index < 9; ++index) {
+        for (std::uint32_t index = 0; index < tempo_division_count; ++index) {
             if (internal::text_equals(text, division_name(index))) {
                 *value = static_cast<double>(index);
                 return true;
@@ -381,6 +402,9 @@ bool Plugin::state_load_entry(const clap_plugin* plugin, const clap_istream* str
         } else if (version == 2) {
             header_size = state_header_v2_size;
             value_count = 23;
+        } else if (version == 3) {
+            header_size = state_header_v3_size;
+            value_count = 32;
         } else if (version == state_version) {
             header_size = state_header_size;
             value_count = param_count;

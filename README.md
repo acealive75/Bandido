@@ -10,6 +10,7 @@
 - Umschaltbare Flankensteilheit mit **12 und 24 dB/Oktave**
 - Cutoff, Resonance und Drive
 - Drei unabhängige LFOs für **Cutoff**, **Resonance** und **Filter Morph**
+- Pro Modulationsziel umschaltbar auf einen eigenen **8-Step-Sequencer** mit vertikalen Step-Reglern
 - Automatisierbare CLAP-Parameter und Speicherung im REAPER-Projekt
 - Unabhängige Filterzustände für linken und rechten Kanal
 - Kompakte, skalierbare Win32-Oberfläche mit **960 × 720 Pixeln** Basisgröße
@@ -34,20 +35,32 @@ Jeder der drei LFOs besitzt eine eigene Sektion und dieselben Einstellungen:
 
 | Einstellung | Auswahl |
 |---|---|
-| Enable | LFO ein- oder ausschalten |
+| Mode | **LFO Aus**, **LFO An** oder **SEQ**; ein Klick schaltet weiter |
 | Shape | Sinus, Dreieck, Sägezahn oder Rechteck |
 | Speed | 0,01–20 Hz, logarithmische Reglerskala |
 | Strength | 0–100 % Modulationsstärke |
 | Phase | 0–360° Start- beziehungsweise Phasenversatz |
 | Direction | Negativ, Zentriert oder Positiv |
-| Tempo Sync | Ein/Aus; Teilungen 4/1, 3/1, 2/1, 1/1, 1/2, 1/4, 1/8, 1/16 und 1/32 |
+| Tempo Sync | Gemeinsame Einstellung für LFO und SEQ; Teilungen 16/1, 8/1, 4/1, 3/1, 2/1, 1/1, 1/2, 1/4, 1/8, 1/16 und 1/32 |
 | Phase Reset | Bei Seek/Loop den eigenen Phasenzeiger deterministisch zurücksetzen |
 
-Bei einem 4/4-Takt durchlaufen **2/1, 3/1 und 4/1** einen LFO-Zyklus über **2, 3 beziehungsweise 4 Takte** (8, 12 oder 16 Beats). Die GUI schaltet die Teilungen von lang nach kurz um; gespeicherte Projekte behalten ihre bisherigen Teilungen.
+Bei einem 4/4-Takt stehen **2/1, 3/1, 4/1, 8/1 und 16/1** für **2, 3, 4, 8 beziehungsweise 16 Takte** (8, 12, 16, 32 oder 64 Beats). Die GUI schaltet die Teilungen von lang nach kurz um; gespeicherte Projekte behalten ihre bisherigen Teilungen.
 
 Cutoff wird multiplikativ moduliert, Resonance und Filter Morph additiv. Alle effektiven Werte werden auf ihre sicheren Bereiche begrenzt. Die Basisparameter bleiben dabei unverändert und lassen sich weiter automatisieren.
 
 In der kompakten Oberfläche stehen die drei LFO-Sektionen nebeneinander. **Cutoff, Resonance und Filter Morph zeigen ihre aktuell modulierten Werte und bewegen sich sichtbar mit dem LFO.** Der helle Strich im Regler markiert den Basiswert. Ziehen und Mausrad verändern weiterhin den Basiswert, nicht den gerade modulierten Momentanwert. Buttons schalten um oder wechseln bei jedem Klick zur nächsten Auswahl; Doppelklick auf einen Regler setzt seinen Standardwert zurück.
+
+## 8-Step-Sequencer
+
+Jedes der drei Panels besitzt im Modus **SEQ** einen eigenen Sequencer mit acht vertikalen Reglern. Die Füllung steigt mit dem eingestellten Wert von 0 bis 100 %; der aktive Schritt ist zusätzlich umrandet und als „Schritt 1“ bis „Schritt 8“ angezeigt.
+
+- **Sync Ein:** Die gemeinsame Division legt die Dauer eines Schritts fest. Dieselbe Sync-Einstellung gilt auch für den LFO-Modus.
+- **Sync Aus:** Der gemeinsame Speed-Regler wird zu **Rate** und bestimmt die Schritte pro Sekunde.
+- **Modulation:** Ein Step auf 0 % entspricht dem Basiswert. Höhere Werte erhöhen Cutoff um bis zu vier Oktaven, Resonance um bis zu 100 Prozentpunkte und Filter Morph um bis zu zwei Morph-Einheiten. Alle Ergebnisse werden sicher begrenzt.
+- **Phase Reset:** Bei aktiviertem Reset springen LFO und Sequencer bei Seek/Loop gemeinsam an ihren Start; im SEQ-Modus ist das Schritt 1.
+- **Darstellung:** Bei **LFO Aus** sind alle Panel-Texte gedämpft grau. Bei **SEQ** werden nicht benötigte LFO-Einstellungen grau; die gerade verwendeten Timing-Regler und die Steps bleiben farbig.
+
+Die vertikalen Steps lassen sich durch Ziehen nach oben/unten, Mausrad und Doppelklick auf 0 % bearbeiten. Die gesamte Oberfläche bleibt bei 960 × 720 Pixeln.
 
 ## Voraussetzungen unter Windows 11
 
@@ -97,11 +110,11 @@ Danach REAPER neu starten und **Bandido - Vintage Auto Filter** als Audio-FX in 
 
 ## Tests und Entwicklung
 
-Die Tests decken Filtermodi und Morph-Zwischenwerte, alle LFO-Wellenformen und Richtungen, Tempo Sync, Seek-Reset, effektive Cutoff-/Resonance-/Morph-Modulation, unveränderte Basiswerte, Parametersicherheit, Stereo-Trennung, Drive, CLAP-Metadaten, Textkonvertierung, Automation-Wiederholung, Mono-/Stereo-Verarbeitung sowie aktuelle und ältere Projekt-Stände ab.
+Die Tests decken Filtermodi und Morph-Zwischenwerte, alle LFO-Wellenformen und Richtungen, kurze und lange Tempo-Teilungen, Sequencer-Schrittwechsel und Wrap, gemeinsamen Sync, freien Speed, Seek-Reset, effektive Cutoff-/Resonance-/Morph-Modulation, unveränderte Basiswerte, Parametersicherheit, Stereo-Trennung, Drive, CLAP-Metadaten, Textkonvertierung, Automation-Wiederholung, Mono-/Stereo-Verarbeitung sowie aktuelle und ältere Projekt-Stände ab.
 
 Unter Linux ist die Oberfläche nur ein Stub; der Windows-Build enthält die echte Win32-Oberfläche. GitHub Actions prüft Builds und Tests mit MSVC unter Windows und GNU C++ unter Linux.
 
-Ein offizieller `clap-validator`-Lauf wurde nicht durchgeführt. Der neue LFO- und GUI-Stand ist vor der produktiven Nutzung praktisch in REAPER zu testen; die automatisierten Tests ersetzen diesen Praxis-Test nicht.
+Ein offizieller `clap-validator`-Lauf wurde nicht durchgeführt. Der neue SEQ- und GUI-Stand ist vor der produktiven Nutzung praktisch in REAPER zu testen; die automatisierten Tests ersetzen diesen Praxis-Test nicht.
 
 ## Lizenzen
 

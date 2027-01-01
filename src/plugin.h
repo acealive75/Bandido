@@ -37,6 +37,7 @@ public:
 
     double parameter_value(ParamId id) const noexcept override;
     double effective_parameter_value(ParamId id) const noexcept override;
+    int sequencer_position(std::size_t index) const noexcept override;
     void begin_parameter_gesture(ParamId id) noexcept override;
     void set_parameter_from_gui(ParamId id, double value) noexcept override;
     void end_parameter_gesture(ParamId id) noexcept override;
@@ -72,6 +73,7 @@ private:
     std::atomic<double> effective_cutoff_{param_default(ParamId::cutoff)};
     std::atomic<double> effective_resonance_{param_default(ParamId::resonance)};
     std::atomic<double> effective_morph_{param_default(ParamId::morph)};
+    std::array<std::atomic<int>, 3> sequencer_positions_{};
 
     double transport_tempo_ = 120.0;
     double last_song_position_ = -1.0;
@@ -111,6 +113,7 @@ private:
     void apply_pending_parameters() noexcept;
     FilterSettings current_settings() const noexcept;
     LfoSettings current_lfo_settings(std::size_t index) const noexcept;
+    SequencerSettings current_sequencer_settings(std::size_t index) const noexcept;
     void handle_event(const clap_event_header* header, std::uint32_t frames) noexcept;
     void handle_transport(const clap_event_transport& transport, std::uint32_t frames) noexcept;
     void handle_steady_time(std::int64_t steady_time, std::uint32_t frames) noexcept;

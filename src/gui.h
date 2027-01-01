@@ -4,6 +4,7 @@
 
 #include <clap/clap.h>
 
+#include <cstddef>
 #include <cstdint>
 
 namespace bandido {
@@ -14,6 +15,9 @@ public:
     virtual double parameter_value(ParamId id) const noexcept = 0;
     virtual double effective_parameter_value(ParamId id) const noexcept {
         return parameter_value(id);
+    }
+    virtual int sequencer_position(std::size_t) const noexcept {
+        return -1;
     }
     virtual void begin_parameter_gesture(ParamId id) noexcept = 0;
     virtual void set_parameter_from_gui(ParamId id, double value) noexcept = 0;

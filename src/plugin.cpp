@@ -25,7 +25,7 @@ const clap_plugin_descriptor plugin_descriptor = {
     "",
     "",
     "0.1.0",
-    "Stereo vintage-style filter with LP/BP/HP morphing and three independent LFOs",
+    "Stereo vintage-style filter with LP/BP/HP morphing, three LFOs and 8-step sequencers",
     descriptor_features
 };
 
@@ -34,6 +34,8 @@ const clap_plugin_descriptor plugin_descriptor = {
 Plugin::Plugin(const clap_host* host) noexcept : host_(host) {
     for (std::uint32_t index = 0; index < param_count; ++index)
         values_[index].store(param_default(param_id_from_index(index)), std::memory_order_release);
+    for (auto& position : sequencer_positions_)
+        position.store(-1, std::memory_order_release);
 
     plugin_.desc = &plugin_descriptor;
     plugin_.plugin_data = this;
@@ -262,6 +264,11 @@ double Plugin::effective_parameter_value(ParamId id) const noexcept {
     return parameter_value(id);
 }
 
+int Plugin::sequencer_position(std::size_t index) const noexcept {
+    return index < sequencer_positions_.size()
+        ? sequencer_positions_[index].load(std::memory_order_acquire) : -1;
+}
+
 FilterSettings Plugin::current_settings() const noexcept {
     FilterSettings settings;
     settings.cutoff = parameter_value(ParamId::cutoff);
@@ -275,7 +282,7 @@ FilterSettings Plugin::current_settings() const noexcept {
 LfoSettings Plugin::current_lfo_settings(std::size_t index) const noexcept {
     const std::uint32_t base = 6 + static_cast<std::uint32_t>(index * 9);
     LfoSettings settings;
-    settings.enabled = parameter_value(static_cast<ParamId>(base)) >= 0.5;
+    settings.enabled = parameter_value(static_cast<ParamId>(base)) == 1.0;
     settings.shape = static_cast<LfoShape>(static_cast<std::uint32_t>(
         parameter_value(static_cast<ParamId>(base + 1))));
     settings.speed_hz = parameter_value(static_cast<ParamId>(base + 2));
@@ -287,6 +294,22 @@ LfoSettings Plugin::current_lfo_settings(std::size_t index) const noexcept {
     settings.tempo_division = static_cast<std::uint32_t>(
         parameter_value(static_cast<ParamId>(base + 7)));
     settings.phase_reset = parameter_value(static_cast<ParamId>(base + 8)) >= 0.5;
+    return settings;
+}
+
+SequencerSettings Plugin::current_sequencer_settings(std::size_t index) const noexcept {
+    const std::uint32_t base = 6 + static_cast<std::uint32_t>(index * 9);
+    SequencerSettings settings;
+    settings.enabled = parameter_value(static_cast<ParamId>(base)) == 2.0;
+    settings.speed_hz = parameter_value(static_cast<ParamId>(base + 2));
+    settings.tempo_sync = parameter_value(static_cast<ParamId>(base + 6)) >= 0.5;
+    settings.tempo_division = static_cast<std::uint32_t>(
+        parameter_value(static_cast<ParamId>(base + 7)));
+    settings.phase_reset = parameter_value(static_cast<ParamId>(base + 8)) >= 0.5;
+    const std::uint32_t first_step = 33 + static_cast<std::uint32_t>(index * 8);
+    for (std::size_t step = 0; step < sequencer_step_count; ++step) {
+        settings.steps[step] = parameter_value(static_cast<ParamId>(first_step + step));
+    }
     return settings;
 }
 
@@ -303,8 +326,10 @@ void Plugin::apply_parameter(ParamId id, double value) noexcept {
 void Plugin::apply_pending_parameters() noexcept {
     if (parameters_dirty_.exchange(false, std::memory_order_acq_rel)) {
         engine_.set_settings(current_settings());
-        for (std::size_t index = 0; index < 3; ++index)
+        for (std::size_t index = 0; index < 3; ++index) {
             engine_.set_lfo_settings(index, current_lfo_settings(index));
+            engine_.set_sequencer_settings(index, current_sequencer_settings(index));
+        }
         engine_.set_tempo(transport_tempo_);
     }
 }
@@ -372,6 +397,10 @@ void Plugin::publish_effective_settings() noexcept {
     effective_cutoff_.store(settings.cutoff, std::memory_order_release);
     effective_resonance_.store(settings.resonance, std::memory_order_release);
     effective_morph_.store(settings.morph, std::memory_order_release);
+    for (std::size_t index = 0; index < sequencer_positions_.size(); ++index) {
+        sequencer_positions_[index].store(engine_.sequencer_position(index),
+            std::memory_order_release);
+    }
 }
 
 void Plugin::render_segment(const clap_process& process_data, std::uint32_t start,

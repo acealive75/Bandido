@@ -1,5 +1,7 @@
 #pragma once
 
+#include "tempo_divisions.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -38,10 +40,34 @@ enum class ParamId : std::uint32_t {
     morph_lfo_direction = 29,
     morph_lfo_tempo_sync = 30,
     morph_lfo_division = 31,
-    morph_lfo_phase_reset = 32
+    morph_lfo_phase_reset = 32,
+    cutoff_seq_step_1 = 33,
+    cutoff_seq_step_2 = 34,
+    cutoff_seq_step_3 = 35,
+    cutoff_seq_step_4 = 36,
+    cutoff_seq_step_5 = 37,
+    cutoff_seq_step_6 = 38,
+    cutoff_seq_step_7 = 39,
+    cutoff_seq_step_8 = 40,
+    resonance_seq_step_1 = 41,
+    resonance_seq_step_2 = 42,
+    resonance_seq_step_3 = 43,
+    resonance_seq_step_4 = 44,
+    resonance_seq_step_5 = 45,
+    resonance_seq_step_6 = 46,
+    resonance_seq_step_7 = 47,
+    resonance_seq_step_8 = 48,
+    morph_seq_step_1 = 49,
+    morph_seq_step_2 = 50,
+    morph_seq_step_3 = 51,
+    morph_seq_step_4 = 52,
+    morph_seq_step_5 = 53,
+    morph_seq_step_6 = 54,
+    morph_seq_step_7 = 55,
+    morph_seq_step_8 = 56
 };
 
-constexpr std::uint32_t param_count = 32;
+constexpr std::uint32_t param_count = 56;
 
 constexpr int param_index(ParamId id) noexcept {
     const auto value = static_cast<std::uint32_t>(id);
@@ -67,6 +93,15 @@ constexpr int lfo_slot(ParamId id) noexcept {
     return lfo_group(id) >= 0 ? static_cast<int>((static_cast<std::uint32_t>(id) - 6) % 9) : -1;
 }
 
+constexpr int sequencer_group(ParamId id) noexcept {
+    const auto value = static_cast<std::uint32_t>(id);
+    return value >= 33 && value <= 56 ? static_cast<int>((value - 33) / 8) : -1;
+}
+
+constexpr int sequencer_step(ParamId id) noexcept {
+    return sequencer_group(id) >= 0 ? static_cast<int>((static_cast<std::uint32_t>(id) - 33) % 8) : -1;
+}
+
 constexpr bool is_stepped_param(ParamId id) noexcept {
     if (id == ParamId::slope)
         return true;
@@ -86,10 +121,11 @@ constexpr double param_max(ParamId id) noexcept {
     if (id == ParamId::morph)
         return 2.0;
     switch (lfo_slot(id)) {
+        case 0: return 2.0;
         case 1: return 3.0;
         case 2: return 20.0;
         case 5: return 2.0;
-        case 7: return 8.0;
+        case 7: return static_cast<double>(tempo_division_count - 1);
         default: return 1.0;
     }
 }
@@ -112,18 +148,29 @@ constexpr double param_default(ParamId id) noexcept {
 }
 
 constexpr const char* lfo_param_names[3][9] = {
-    {"Cutoff LFO Enable", "Cutoff LFO Shape", "Cutoff LFO Speed", "Cutoff LFO Strength",
+    {"Cutoff Mode", "Cutoff LFO Shape", "Cutoff LFO Speed", "Cutoff LFO Strength",
         "Cutoff LFO Phase", "Cutoff LFO Direction", "Cutoff LFO Tempo Sync",
         "Cutoff LFO Division", "Cutoff LFO Phase Reset"},
-    {"Res LFO Enable", "Res LFO Shape", "Res LFO Speed", "Res LFO Strength",
+    {"Res Mode", "Res LFO Shape", "Res LFO Speed", "Res LFO Strength",
         "Res LFO Phase", "Res LFO Direction", "Res LFO Tempo Sync",
         "Res LFO Division", "Res LFO Phase Reset"},
-    {"Morph LFO Enable", "Morph LFO Shape", "Morph LFO Speed", "Morph LFO Strength",
+    {"Morph Mode", "Morph LFO Shape", "Morph LFO Speed", "Morph LFO Strength",
         "Morph LFO Phase", "Morph LFO Direction", "Morph LFO Tempo Sync",
         "Morph LFO Division", "Morph LFO Phase Reset"}
 };
 
-constexpr const char* lfo_param_modules[3] = {"Cutoff LFO", "Resonance LFO", "Morph LFO"};
+constexpr const char* lfo_param_modules[3] = {
+    "Cutoff LFO/SEQ", "Resonance LFO/SEQ", "Morph LFO/SEQ"
+};
+constexpr const char* sequencer_param_names[3][8] = {
+    {"Cutoff SEQ Step 1", "Cutoff SEQ Step 2", "Cutoff SEQ Step 3", "Cutoff SEQ Step 4",
+        "Cutoff SEQ Step 5", "Cutoff SEQ Step 6", "Cutoff SEQ Step 7", "Cutoff SEQ Step 8"},
+    {"Res SEQ Step 1", "Res SEQ Step 2", "Res SEQ Step 3", "Res SEQ Step 4",
+        "Res SEQ Step 5", "Res SEQ Step 6", "Res SEQ Step 7", "Res SEQ Step 8"},
+    {"Morph SEQ Step 1", "Morph SEQ Step 2", "Morph SEQ Step 3", "Morph SEQ Step 4",
+        "Morph SEQ Step 5", "Morph SEQ Step 6", "Morph SEQ Step 7", "Morph SEQ Step 8"}
+};
+constexpr const char* sequencer_param_modules[3] = {"Cutoff SEQ", "Resonance SEQ", "Morph SEQ"};
 
 constexpr const char* param_name(ParamId id) noexcept {
     switch (id) {
@@ -135,13 +182,19 @@ constexpr const char* param_name(ParamId id) noexcept {
         default: break;
     }
     const int group = lfo_group(id);
-    return group >= 0 ? lfo_param_names[group][lfo_slot(id)] : "";
+    if (group >= 0)
+        return lfo_param_names[group][lfo_slot(id)];
+    const int seq_group = sequencer_group(id);
+    return seq_group >= 0 ? sequencer_param_names[seq_group][sequencer_step(id)] : "";
 }
 
 constexpr const char* param_module(ParamId id) noexcept {
     const int group = lfo_group(id);
     if (group >= 0)
         return lfo_param_modules[group];
+    const int seq_group = sequencer_group(id);
+    if (seq_group >= 0)
+        return sequencer_param_modules[seq_group];
     return id == ParamId::morph || id == ParamId::slope ? "Filter" : "Moog";
 }
 

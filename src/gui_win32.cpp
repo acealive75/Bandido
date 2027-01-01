@@ -19,19 +19,22 @@ constexpr wchar_t window_class_name[] = L"BandidoVintageAutoFilterWindow";
 constexpr UINT_PTR refresh_timer_id = 1;
 constexpr double track_x = 260.0;
 constexpr double track_width = 480.0;
-constexpr double track_height = 26.0;
-constexpr double row_y[4] = {100.0, 164.0, 228.0, 292.0};
-constexpr double slope_y = 356.0;
-constexpr double slope_height = 34.0;
+constexpr double track_height = 22.0;
+constexpr double row_y[4] = {82.0, 140.0, 198.0, 256.0};
+constexpr double slope_y = 314.0;
+constexpr double slope_height = 30.0;
 constexpr double slope_button_width = 235.0;
-constexpr double panel_y = 408.0;
+constexpr double panel_y = 356.0;
 constexpr double panel_width = 300.0;
-constexpr double panel_height = 270.0;
+constexpr double panel_height = 322.0;
 constexpr double panel_x[3] = {24.0, 336.0, 648.0};
 constexpr double lfo_track_offset = 86.0;
 constexpr double lfo_track_width = 122.0;
-constexpr int division_count = 9;
-constexpr int division_cycle[division_count] = {8, 7, 6, 0, 1, 2, 3, 4, 5};
+constexpr double sequencer_track_y = panel_y + 234.0;
+constexpr double sequencer_track_height = 64.0;
+constexpr double sequencer_step_stride = 34.0;
+constexpr double sequencer_step_width = 26.0;
+constexpr int division_count = static_cast<int>(tempo_division_count);
 
 HINSTANCE module_handle = nullptr;
 std::mutex module_mutex;
@@ -100,7 +103,8 @@ enum class HitKind {
     main_slider,
     slope,
     lfo_slider,
-    lfo_button
+    lfo_button,
+    sequencer_slider
 };
 
 struct Hit {
@@ -242,6 +246,10 @@ private:
         return static_cast<ParamId>(6 + index * 9 + slot);
     }
 
+    ParamId sequencer_param(int index, int step) const noexcept {
+        return static_cast<ParamId>(33 + index * 8 + step);
+    }
+
     RectD main_track(int row) const noexcept {
         return RectD{track_x, row_y[row] + 4.0,
             track_x + track_width, row_y[row] + 4.0 + track_height};
@@ -253,25 +261,32 @@ private:
     }
 
     double lfo_slider_y(int slot) const noexcept {
-        return panel_y + 68.0 + (slot - 2) * 34.0;
+        return panel_y + 70.0 + (slot - 2) * 28.0;
     }
 
     RectD lfo_slider_track(int index, int slot) const noexcept {
         const double x = panel_x[index] + lfo_track_offset;
-        const double y = lfo_slider_y(slot) + 9.0;
-        return RectD{x, y, x + lfo_track_width, y + 14.0};
+        const double y = lfo_slider_y(slot) + 7.0;
+        return RectD{x, y, x + lfo_track_width, y + 12.0};
     }
 
     RectD lfo_button(int index, int slot) const noexcept {
         const double x = panel_x[index];
+        const double top = panel_y + 36.0;
         switch (slot) {
-            case 0: return RectD{x + 12.0, 446.0, x + 86.0, 470.0};
-            case 1: return RectD{x + 94.0, 446.0, x + 288.0, 470.0};
-            case 5: return RectD{x + 88.0, 580.0, x + 288.0, 604.0};
-            case 6: return RectD{x + 12.0, 608.0, x + 132.0, 632.0};
-            case 7: return RectD{x + 140.0, 608.0, x + 288.0, 632.0};
-            default: return RectD{x + 12.0, 636.0, x + 288.0, 660.0};
+            case 0: return RectD{x + 12.0, top, x + 82.0, top + 26.0};
+            case 1: return RectD{x + 90.0, top, x + 182.0, top + 26.0};
+            case 5: return RectD{x + 88.0, panel_y + 158.0, x + 288.0, panel_y + 182.0};
+            case 6: return RectD{x + 12.0, panel_y + 186.0, x + 132.0, panel_y + 210.0};
+            case 7: return RectD{x + 140.0, panel_y + 186.0, x + 288.0, panel_y + 210.0};
+            default: return RectD{x + 190.0, top, x + 288.0, top + 26.0};
         }
+    }
+
+    RectD sequencer_track(int index, int step) const noexcept {
+        const double x = panel_x[index] + 12.0 + step * sequencer_step_stride;
+        return RectD{x, sequencer_track_y, x + sequencer_step_width,
+            sequencer_track_y + sequencer_track_height};
     }
 
     Hit hit_test(POINT client_point) const noexcept {
@@ -283,7 +298,7 @@ private:
         const POINT point = layout.point(client_point);
         for (int row = 0; row < 4; ++row) {
             if (inside(point, RectD{track_x - 12.0, row_y[row] - 6.0,
-                track_x + track_width + 12.0, row_y[row] + 50.0}))
+                track_x + track_width + 12.0, row_y[row] + 46.0}))
                 return Hit{HitKind::main_slider, row, -1, row_param(row)};
         }
         for (int button = 0; button < 2; ++button) {
@@ -298,8 +313,15 @@ private:
             for (int slot = 2; slot <= 4; ++slot) {
                 const double y = lfo_slider_y(slot);
                 if (inside(point, RectD{panel_x[index] + 8.0, y,
-                    panel_x[index] + 292.0, y + 32.0}))
+                    panel_x[index] + 292.0, y + 26.0}))
                     return Hit{HitKind::lfo_slider, index, slot, lfo_param(index, slot)};
+            }
+            for (int step = 0; step < 8; ++step) {
+                const RectD track = sequencer_track(index, step);
+                if (inside(point, RectD{track.left - 2.0, track.top - 4.0,
+                    track.right + 2.0, track.bottom + 16.0}))
+                    return Hit{HitKind::sequencer_slider, index, step,
+                        sequencer_param(index, step)};
             }
         }
         return {};
@@ -396,8 +418,11 @@ private:
         dragging_ = true;
         drag_param_ = hit.id;
         drag_start_x_ = point.x;
+        drag_start_y_ = point.y;
+        drag_vertical_ = hit.kind == HitKind::sequencer_slider;
         drag_start_value_ = delegate_.parameter_value(hit.id);
-        drag_width_ = hit.kind == HitKind::main_slider ? track_width : lfo_track_width;
+        drag_width_ = drag_vertical_ ? sequencer_track_height :
+            hit.kind == HitKind::main_slider ? track_width : lfo_track_width;
         delegate_.begin_parameter_gesture(hit.id);
         SetCapture(hwnd_);
     }
@@ -413,19 +438,20 @@ private:
         double value = hit.kind == HitKind::slope ? hit.index :
             delegate_.parameter_value(hit.id);
         if (hit.kind == HitKind::lfo_button) {
-            if (hit.slot == 0 || hit.slot == 6 || hit.slot == 8) {
+            if (hit.slot == 6 || hit.slot == 8) {
                 value = value >= 0.5 ? 0.0 : 1.0;
             } else if (hit.slot == 7) {
-                const int current = static_cast<int>(std::lround(value));
+                const auto current = static_cast<std::uint32_t>(std::clamp(
+                    static_cast<int>(std::lround(value)), 0, division_count - 1));
                 int position = 0;
-                while (position < division_count && division_cycle[position] != current)
+                while (position < division_count && tempo_division_ui_order[position] != current)
                     ++position;
                 if (position == division_count)
                     position = 0;
                 int next = (position + direction) % division_count;
                 if (next < 0)
                     next += division_count;
-                value = division_cycle[next];
+                value = tempo_division_ui_order[next];
             } else {
                 const int count = static_cast<int>(param_max(hit.id)) + 1;
                 int stepped = static_cast<int>(std::lround(value)) + direction;
@@ -461,10 +487,10 @@ private:
         DeleteObject(background);
         const Hit hover = mouse_inside_ ? hit_test(mouse_position_) : Hit{};
 
-        draw_text(dc, layout, L"BANDIDO", layout.rect(32, 16, 400, 50),
-            27, RGB(170, 170, 178), true, DT_LEFT);
-        draw_text(dc, layout, L"VINTAGE AUTO FILTER", layout.rect(32, 50, 500, 80),
-            16, RGB(255, 183, 77), true, DT_LEFT);
+        draw_text(dc, layout, L"BANDIDO", layout.rect(32, 12, 400, 42),
+            24, RGB(170, 170, 178), true, DT_LEFT);
+        draw_text(dc, layout, L"VINTAGE AUTO FILTER", layout.rect(32, 44, 500, 68),
+            14, RGB(255, 183, 77), true, DT_LEFT);
         draw_main_row(dc, layout, 0, L"Cutoff", hover);
         draw_main_row(dc, layout, 1, L"Resonance", hover);
         draw_main_row(dc, layout, 2, L"Drive", hover);
@@ -473,7 +499,7 @@ private:
         for (int index = 0; index < 3; ++index)
             draw_lfo_panel(dc, layout, index, hover);
         draw_text(dc, layout,
-            L"Ziehen: Basiswert     Doppelklick: Standard     Mausrad: ändern     Shift: fein     Heller Strich: Basiswert",
+            L"Ziehen: Wert ändern     Doppelklick: Standard     Mausrad: ändern     Shift: fein     Heller Strich: Basiswert",
             layout.rect(24, 688, 936, 714), 12, RGB(135, 135, 145), false, DT_LEFT);
 
         BitBlt(window_dc, 0, 0, width, height, dc, 0, 0, SRCCOPY);
@@ -489,8 +515,8 @@ private:
         const double base = delegate_.parameter_value(id);
         const double effective = delegate_.effective_parameter_value(id);
         const double y = row_y[row];
-        draw_text(dc, layout, label, layout.rect(32, y - 4, 240, y + 36),
-            18, RGB(225, 225, 230), true, DT_LEFT);
+        draw_text(dc, layout, label, layout.rect(32, y - 4, 240, y + 32),
+            17, RGB(225, 225, 230), true, DT_LEFT);
         RECT track = layout.rect(main_track(row));
         fill_rect(dc, track, RGB(38, 38, 44));
         const double fraction = std::clamp(value_to_fraction(id, effective), 0.0, 1.0);
@@ -516,16 +542,16 @@ private:
             for (int index = 0; index < 3; ++index) {
                 const double left = track_x + index * track_width / 3.0;
                 draw_text(dc, layout, names[index],
-                    layout.rect(left, y + 33, left + track_width / 3.0, y + 49),
-                    11, nearest == index ? RGB(255, 183, 77) : RGB(135, 135, 145),
+                    layout.rect(left, y + 29, left + track_width / 3.0, y + 45),
+                    10, nearest == index ? RGB(255, 183, 77) : RGB(135, 135, 145),
                     nearest == index, DT_CENTER);
             }
         }
 
         wchar_t value_text[64]{};
         format_main_value(id, effective, value_text, 64);
-        draw_text(dc, layout, value_text, layout.rect(756, y - 4, 928, y + 36),
-            id == ParamId::morph ? 15 : 17, RGB(255, 183, 77), true, DT_RIGHT);
+        draw_text(dc, layout, value_text, layout.rect(756, y - 4, 928, y + 32),
+            id == ParamId::morph ? 14 : 16, RGB(255, 183, 77), true, DT_RIGHT);
     }
 
     void format_main_value(ParamId id, double value, wchar_t* output,
@@ -551,8 +577,8 @@ private:
     }
 
     void draw_slope(HDC dc, const Layout& layout, const Hit& hover) noexcept {
-        draw_text(dc, layout, L"Slope", layout.rect(32, slope_y - 4, 240, slope_y + 38),
-            18, RGB(225, 225, 230), true, DT_LEFT);
+        draw_text(dc, layout, L"Slope", layout.rect(32, slope_y - 4, 240, slope_y + 34),
+            17, RGB(225, 225, 230), true, DT_LEFT);
         const int selected = delegate_.parameter_value(ParamId::slope) >= 0.5 ? 1 : 0;
         const wchar_t* labels[2] = {L"12 dB", L"24 dB"};
         for (int button = 0; button < 2; ++button) {
@@ -566,63 +592,87 @@ private:
         const RectD panel{x, panel_y, x + panel_width, panel_y + panel_height};
         fill_rect(dc, layout.rect(panel), RGB(20, 20, 24));
         frame_rect(dc, layout.rect(panel), RGB(55, 55, 63), layout.length(1));
+        const int mode = std::clamp(static_cast<int>(std::lround(
+            delegate_.parameter_value(lfo_param(index, 0)))), 0, 2);
+        const bool off = mode == 0;
+        const bool seq = mode == 2;
         const wchar_t* titles[3] = {L"CUTOFF LFO", L"RESONANCE LFO", L"MORPH LFO"};
-        draw_text(dc, layout, titles[index], layout.rect(x + 12, 414, x + 288, 440),
-            15, RGB(255, 183, 77), true, DT_LEFT);
+        draw_text(dc, layout, titles[index],
+            layout.rect(x + 12, panel_y + 6, x + 288, panel_y + 30),
+            15, off ? RGB(135, 135, 145) : RGB(255, 183, 77), !off, DT_LEFT);
 
-        const bool enabled = delegate_.parameter_value(lfo_param(index, 0)) >= 0.5;
-        draw_button(dc, layout, lfo_button(index, 0), enabled ? L"LFO Ein" : L"LFO Aus",
-            enabled, same_hit(hover, HitKind::lfo_button, index, 0), 11);
+        const bool sync = delegate_.parameter_value(lfo_param(index, 6)) >= 0.5;
+        const auto muted_slot = [&](int slot) {
+            if (off)
+                return true;
+            if (!seq)
+                return false;
+            if (slot == 6 || slot == 8)
+                return false;
+            if (slot == 7)
+                return !sync;
+            if (slot == 2)
+                return sync;
+            return true;
+        };
+
+        const wchar_t* modes[3] = {L"LFO Aus", L"LFO An", L"SEQ"};
+        draw_button(dc, layout, lfo_button(index, 0), modes[mode], mode != 0,
+            same_hit(hover, HitKind::lfo_button, index, 0), 10, off);
         const wchar_t* shapes[4] = {L"Sinus", L"Dreieck", L"Säge", L"Rechteck"};
         const int shape = std::clamp(static_cast<int>(std::lround(
             delegate_.parameter_value(lfo_param(index, 1)))), 0, 3);
         draw_button(dc, layout, lfo_button(index, 1), shapes[shape], false,
-            same_hit(hover, HitKind::lfo_button, index, 1), 11);
-        for (int slot = 2; slot <= 4; ++slot)
-            draw_lfo_slider(dc, layout, index, slot, hover);
+            same_hit(hover, HitKind::lfo_button, index, 1), 10, muted_slot(1));
+        for (int slot = 2; slot <= 4; ++slot) {
+            draw_lfo_slider(dc, layout, index, slot, hover, muted_slot(slot), seq);
+        }
 
-        draw_text(dc, layout, L"Richtung", layout.rect(x + 12, 580, x + 82, 604),
-            11, RGB(180, 180, 190), false, DT_LEFT);
+        draw_text(dc, layout, L"Richtung",
+            layout.rect(x + 12, panel_y + 158, x + 82, panel_y + 182),
+            10, muted_slot(5) ? RGB(135, 135, 145) : RGB(180, 180, 190), false, DT_LEFT);
         const wchar_t* directions[3] = {L"Negativ", L"Zentriert", L"Positiv"};
         const int direction = std::clamp(static_cast<int>(std::lround(
             delegate_.parameter_value(lfo_param(index, 5)))), 0, 2);
         draw_button(dc, layout, lfo_button(index, 5), directions[direction], false,
-            same_hit(hover, HitKind::lfo_button, index, 5), 11);
+            same_hit(hover, HitKind::lfo_button, index, 5), 10, muted_slot(5));
 
-        const bool sync = delegate_.parameter_value(lfo_param(index, 6)) >= 0.5;
         draw_button(dc, layout, lfo_button(index, 6), sync ? L"Sync Ein" : L"Sync Aus",
-            sync, same_hit(hover, HitKind::lfo_button, index, 6), 11);
+            sync, same_hit(hover, HitKind::lfo_button, index, 6), 10, muted_slot(6));
         const wchar_t* divisions[division_count] = {
-            L"1/1", L"1/2", L"1/4", L"1/8", L"1/16", L"1/32", L"2/1", L"3/1", L"4/1"
+            L"1/1", L"1/2", L"1/4", L"1/8", L"1/16", L"1/32",
+            L"2/1", L"3/1", L"4/1", L"8/1", L"16/1"
         };
         const int division = std::clamp(static_cast<int>(std::lround(
             delegate_.parameter_value(lfo_param(index, 7)))), 0, division_count - 1);
         draw_button(dc, layout, lfo_button(index, 7), divisions[division], sync,
-            same_hit(hover, HitKind::lfo_button, index, 7), 11);
+            same_hit(hover, HitKind::lfo_button, index, 7), 10, muted_slot(7));
         const bool reset = delegate_.parameter_value(lfo_param(index, 8)) >= 0.5;
-        draw_button(dc, layout, lfo_button(index, 8),
-            reset ? L"Phasenreset bei Sprung: Ein" : L"Phasenreset bei Sprung: Aus",
-            reset, same_hit(hover, HitKind::lfo_button, index, 8), 10);
+        draw_button(dc, layout, lfo_button(index, 8), L"Phase Reset", reset,
+            same_hit(hover, HitKind::lfo_button, index, 8), 10, muted_slot(8));
+        draw_sequencer(dc, layout, index, hover, seq);
     }
 
     void draw_lfo_slider(HDC dc, const Layout& layout, int index, int slot,
-        const Hit& hover) noexcept {
+        const Hit& hover, bool muted, bool seq) noexcept {
         const ParamId id = lfo_param(index, slot);
         const double value = delegate_.parameter_value(id);
         const double x = panel_x[index];
         const double y = lfo_slider_y(slot);
-        const wchar_t* labels[3] = {L"Speed", L"Strength", L"Phase"};
-        draw_text(dc, layout, labels[slot - 2], layout.rect(x + 12, y, x + 82, y + 32),
-            10, RGB(180, 180, 190), false, DT_LEFT);
+        const wchar_t* labels[3] = {seq ? L"Rate" : L"Speed", L"Strength", L"Phase"};
+        draw_text(dc, layout, labels[slot - 2], layout.rect(x + 12, y, x + 82, y + 26),
+            10, muted ? RGB(135, 135, 145) : RGB(180, 180, 190), false, DT_LEFT);
         RECT track = layout.rect(lfo_slider_track(index, slot));
-        fill_rect(dc, track, RGB(38, 38, 44));
+        fill_rect(dc, track, muted ? RGB(30, 30, 34) : RGB(38, 38, 44));
         const double fraction = std::clamp(value_to_fraction(id, value), 0.0, 1.0);
         RECT fill = track;
         fill.right = track.left + static_cast<LONG>(std::lround((track.right - track.left) * fraction));
-        if (fill.right > fill.left)
-            fill_rect(dc, fill, RGB(184, 115, 36));
-        frame_rect(dc, track, same_hit(hover, HitKind::lfo_slider, index, slot)
-            ? RGB(255, 183, 77) : RGB(70, 70, 78), layout.length(1));
+        if (fill.right > fill.left) {
+            fill_rect(dc, fill, muted ? RGB(85, 85, 92) : RGB(184, 115, 36));
+        }
+        const bool hovered = same_hit(hover, HitKind::lfo_slider, index, slot);
+        frame_rect(dc, track, hovered ? (muted ? RGB(110, 110, 118) : RGB(255, 183, 77)) :
+            (muted ? RGB(65, 65, 72) : RGB(70, 70, 78)), layout.length(1));
         wchar_t text[32]{};
         if (slot == 2)
             std::swprintf(text, 32, L"%.2f Hz", value);
@@ -630,13 +680,60 @@ private:
             std::swprintf(text, 32, L"%.0f %%", value * 100.0);
         else
             std::swprintf(text, 32, L"%.0f °", value * 360.0);
-        draw_text(dc, layout, text, layout.rect(x + 214, y, x + 288, y + 32),
-            10, RGB(255, 183, 77), true, DT_RIGHT);
+        draw_text(dc, layout, text, layout.rect(x + 214, y, x + 288, y + 26),
+            10, muted ? RGB(135, 135, 145) : RGB(255, 183, 77), !muted, DT_RIGHT);
+    }
+
+    void draw_sequencer(HDC dc, const Layout& layout, int index, const Hit& hover,
+        bool active) noexcept {
+        const double x = panel_x[index];
+        const bool muted = !active;
+        draw_text(dc, layout, L"8-STEP SEQ",
+            layout.rect(x + 12, panel_y + 216, x + 180, panel_y + 230),
+            9, muted ? RGB(135, 135, 145) : RGB(255, 183, 77), !muted, DT_LEFT);
+        const int current = delegate_.sequencer_position(index);
+        if (active && current >= 0) {
+            wchar_t position_text[24]{};
+            std::swprintf(position_text, 24, L"Schritt %d", current + 1);
+            draw_text(dc, layout, position_text,
+                layout.rect(x + 180, panel_y + 216, x + 288, panel_y + 230),
+                9, RGB(255, 183, 77), true, DT_RIGHT);
+        }
+        for (int step = 0; step < 8; ++step) {
+            const ParamId id = sequencer_param(index, step);
+            const double value = std::clamp(delegate_.parameter_value(id), 0.0, 1.0);
+            RECT track = layout.rect(sequencer_track(index, step));
+            fill_rect(dc, track, muted ? RGB(30, 30, 34) : RGB(38, 38, 44));
+            const int fill_height = static_cast<int>(std::lround(
+                (track.bottom - track.top) * value));
+            if (fill_height > 0) {
+                RECT fill{track.left, track.bottom - fill_height, track.right, track.bottom};
+                fill_rect(dc, fill, muted ? RGB(85, 85, 92) : RGB(184, 115, 36));
+            }
+            const bool hovered = same_hit(hover, HitKind::sequencer_slider, index, step);
+            const bool current_step = active && current == step;
+            frame_rect(dc, track, current_step ? RGB(255, 220, 170) :
+                hovered ? (muted ? RGB(110, 110, 118) : RGB(255, 183, 77)) :
+                (muted ? RGB(65, 65, 72) : RGB(70, 70, 78)), layout.length(current_step ? 2 : 1));
+            wchar_t number[8]{};
+            std::swprintf(number, 8, L"%d", step + 1);
+            draw_text(dc, layout, number,
+                layout.rect(track.left, track.bottom + 4, track.right, track.bottom + 16),
+                8, muted ? RGB(135, 135, 145) :
+                (current_step ? RGB(255, 183, 77) : RGB(160, 160, 170)),
+                current_step, DT_CENTER);
+        }
     }
 
     void draw_button(HDC dc, const Layout& layout, const RectD& bounds,
-        const wchar_t* text, bool active, bool hover, int font_size) noexcept {
+        const wchar_t* text, bool active, bool hover, int font_size, bool muted = false) noexcept {
         RECT rect = layout.rect(bounds);
+        if (muted) {
+            fill_rect(dc, rect, hover ? RGB(45, 45, 50) : RGB(30, 30, 34));
+            frame_rect(dc, rect, hover ? RGB(110, 110, 118) : RGB(65, 65, 72), layout.length(1));
+            draw_text(dc, layout, text, rect, font_size, RGB(135, 135, 145), false, DT_CENTER);
+            return;
+        }
         fill_rect(dc, rect, active ? RGB(184, 115, 36) :
             hover ? RGB(72, 48, 25) : RGB(38, 38, 44));
         frame_rect(dc, rect, active || hover ? RGB(255, 183, 77) : RGB(70, 70, 78),
@@ -720,7 +817,9 @@ public:
                     RECT client{};
                     GetClientRect(hwnd, &client);
                     const Layout layout(client);
-                    const double delta = (point.x - self->drag_start_x_) / layout.scale;
+                    const double delta = self->drag_vertical_
+                        ? (self->drag_start_y_ - point.y) / layout.scale
+                        : (point.x - self->drag_start_x_) / layout.scale;
                     const double fraction = self->value_to_fraction(self->drag_param_,
                         self->drag_start_value_) + delta / self->drag_width_;
                     self->set_drag_value(self->fraction_to_value(self->drag_param_, fraction));
@@ -738,7 +837,8 @@ public:
                 SetFocus(hwnd);
                 const POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
                 const Hit hit = self->hit_test(point);
-                if (hit.kind == HitKind::main_slider || hit.kind == HitKind::lfo_slider)
+                if (hit.kind == HitKind::main_slider || hit.kind == HitKind::lfo_slider ||
+                    hit.kind == HitKind::sequencer_slider)
                     self->start_drag(hit, point);
                 else
                     self->activate_button(hit);
@@ -754,7 +854,8 @@ public:
             case WM_LBUTTONDBLCLK: {
                 const POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
                 const Hit hit = self->hit_test(point);
-                if (hit.kind == HitKind::main_slider || hit.kind == HitKind::lfo_slider) {
+                if (hit.kind == HitKind::main_slider || hit.kind == HitKind::lfo_slider ||
+                    hit.kind == HitKind::sequencer_slider) {
                     self->cancel_drag();
                     self->delegate_.begin_parameter_gesture(hit.id);
                     self->delegate_.set_parameter_from_gui(hit.id, param_default(hit.id));
@@ -771,7 +872,8 @@ public:
                 self->mouse_position_ = point;
                 const int direction = GET_WHEEL_DELTA_WPARAM(wparam) > 0 ? 1 : -1;
                 const Hit hit = self->hit_test(point);
-                if (hit.kind == HitKind::main_slider || hit.kind == HitKind::lfo_slider) {
+                if (hit.kind == HitKind::main_slider || hit.kind == HitKind::lfo_slider ||
+                    hit.kind == HitKind::sequencer_slider) {
                     const double fraction = self->value_to_fraction(hit.id,
                         self->delegate_.parameter_value(hit.id)) + direction *
                         self->wheel_fraction_step(hit.id, (wparam & MK_SHIFT) != 0);
@@ -811,6 +913,8 @@ private:
     bool dragging_ = false;
     ParamId drag_param_ = ParamId::cutoff;
     int drag_start_x_ = 0;
+    int drag_start_y_ = 0;
+    bool drag_vertical_ = false;
     double drag_start_value_ = 0.0;
     double drag_width_ = track_width;
     POINT mouse_position_{};

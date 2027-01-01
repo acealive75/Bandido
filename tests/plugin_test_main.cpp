@@ -233,7 +233,7 @@ void test_factory_and_parameters() {
     const clap_plugin* plugin = factory->create_plugin(factory, &host, descriptor->id);
     require(plugin != nullptr && plugin->init(plugin), "create and init");
     const auto* params = params_for(plugin);
-    require(params != nullptr && params->count(plugin) == 32 && param_count == 32,
+    require(params != nullptr && params->count(plugin) == 56 && param_count == 56,
         "parameter count");
     clap_param_info info{};
     require(params->get_info(plugin, 0, &info) && info.id == 1 && info.min_value == 20.0 &&
@@ -243,15 +243,24 @@ void test_factory_and_parameters() {
     require(params->get_info(plugin, 4, &info) && info.id == 5 && info.max_value == 2.0 &&
         (info.flags & CLAP_PARAM_IS_STEPPED) == 0, "continuous morph info");
     require(params->get_info(plugin, 23, &info) && info.id == 24 &&
-        std::string(info.name) == "Morph LFO Enable" &&
-        std::string(info.module) == "Morph LFO" && info.default_value == 0.0 &&
-        (info.flags & CLAP_PARAM_IS_STEPPED) != 0, "morph LFO enable info");
+        std::string(info.name) == "Morph Mode" &&
+        std::string(info.module) == "Morph LFO/SEQ" && info.default_value == 0.0 &&
+        info.max_value == 2.0 && (info.flags & CLAP_PARAM_IS_STEPPED) != 0,
+        "morph LFO mode info");
     require(params->get_info(plugin, 30, &info) && info.id == 31 &&
-        info.min_value == 0.0 && info.max_value == 8.0 && info.default_value == 3.0 &&
+        info.min_value == 0.0 && info.max_value == 10.0 && info.default_value == 3.0 &&
         (info.flags & CLAP_PARAM_IS_STEPPED) != 0, "morph LFO division info");
     require(params->get_info(plugin, 31, &info) && info.id == 32 &&
         info.default_value == 1.0 && (info.flags & CLAP_PARAM_IS_STEPPED) != 0,
         "morph LFO phase reset info");
+    require(params->get_info(plugin, 32, &info) && info.id == 33 &&
+        std::string(info.name) == "Cutoff SEQ Step 1" &&
+        std::string(info.module) == "Cutoff SEQ" && info.min_value == 0.0 &&
+        info.max_value == 1.0 && info.default_value == 0.0 &&
+        (info.flags & CLAP_PARAM_IS_STEPPED) == 0, "cutoff sequencer step info");
+    require(params->get_info(plugin, 55, &info) && info.id == 56 &&
+        std::string(info.name) == "Morph SEQ Step 8" &&
+        std::string(info.module) == "Morph SEQ", "morph sequencer step info");
     for (std::uint32_t index = 0; index < param_count; ++index) {
         require(params->get_info(plugin, index, &info) && info.id == index + 1 &&
             info.name[0] != '\0' && info.module[0] != '\0' &&
@@ -272,6 +281,8 @@ void test_factory_and_parameters() {
         std::string(text) == "BP-HP 50 %", "second morph midpoint text");
     require(params->value_to_text(plugin, 24, 1.0, text, sizeof(text)) &&
         std::string(text) == "Ein", "morph LFO toggle text");
+    require(params->value_to_text(plugin, 24, 2.0, text, sizeof(text)) &&
+        std::string(text) == "SEQ", "morph sequencer mode text");
     require(params->value_to_text(plugin, 25, 3.0, text, sizeof(text)) &&
         std::string(text) == "Square", "morph LFO shape text");
     require(params->value_to_text(plugin, 26, 0.5, text, sizeof(text)) &&
@@ -282,8 +293,8 @@ void test_factory_and_parameters() {
         std::string(text) == "Centered", "morph LFO direction text");
     require(params->value_to_text(plugin, 31, 4.0, text, sizeof(text)) &&
         std::string(text) == "1/16", "morph LFO division text");
-    const char* long_division_names[3] = {"2/1", "3/1", "4/1"};
-    for (std::uint32_t index = 0; index < 3; ++index) {
+    const char* long_division_names[5] = {"2/1", "3/1", "4/1", "8/1", "16/1"};
+    for (std::uint32_t index = 0; index < 5; ++index) {
         require(params->value_to_text(plugin, 31, 6.0 + index, text, sizeof(text)) &&
             std::string(text) == long_division_names[index], "long LFO division text");
     }
@@ -301,13 +312,15 @@ void test_factory_and_parameters() {
         "HP parse");
     require(params->text_to_value(plugin, 24, "On", &value) && near(value, 1.0),
         "morph LFO toggle parse");
+    require(params->text_to_value(plugin, 24, "SEQ", &value) && near(value, 2.0),
+        "morph sequencer mode parse");
     require(params->text_to_value(plugin, 25, "Square", &value) && near(value, 3.0),
         "morph LFO shape parse");
     require(params->text_to_value(plugin, 29, "Centered", &value) && near(value, 1.0),
         "morph LFO direction parse");
     require(params->text_to_value(plugin, 31, "1/16", &value) && near(value, 4.0),
         "morph LFO division parse");
-    for (std::uint32_t index = 0; index < 3; ++index) {
+    for (std::uint32_t index = 0; index < 5; ++index) {
         require(params->text_to_value(plugin, 31, long_division_names[index], &value) &&
             near(value, 6.0 + index), "long LFO division parse");
     }
@@ -344,15 +357,19 @@ void test_state_roundtrip() {
     source.set_parameter_from_gui(ParamId::morph_lfo_phase, 0.25);
     source.set_parameter_from_gui(ParamId::morph_lfo_direction, 1.0);
     source.set_parameter_from_gui(ParamId::morph_lfo_tempo_sync, 1.0);
-    source.set_parameter_from_gui(ParamId::morph_lfo_division, 8.0);
+    source.set_parameter_from_gui(ParamId::morph_lfo_division, 10.0);
     source.set_parameter_from_gui(ParamId::morph_lfo_phase_reset, 0.0);
+    source.set_parameter_from_gui(ParamId::cutoff_lfo_enabled, 2.0);
+    for (std::uint32_t step = 0; step < 8; ++step) {
+        source.set_parameter_from_gui(static_cast<ParamId>(33 + step), step / 7.0);
+    }
     const clap_plugin* interface = source.plugin_interface();
     const auto* state = state_for(interface);
     require(state != nullptr, "state extension");
     MemoryStream saved;
     saved.max_chunk = 3;
     auto output = saved.output();
-    require(state->save(interface, &output) && saved.data.size() == 264, "state partial writes");
+    require(state->save(interface, &output) && saved.data.size() == 456, "state partial writes");
 
     Plugin restored(&host);
     require(restored.init(), "state restored init");
@@ -374,9 +391,15 @@ void test_state_roundtrip() {
     require(near(restored.parameter_value(ParamId::morph_lfo_speed), 2.5) &&
         near(restored.parameter_value(ParamId::morph_lfo_strength), 0.7) &&
         near(restored.parameter_value(ParamId::morph_lfo_phase), 0.25) &&
-        near(restored.parameter_value(ParamId::morph_lfo_division), 8.0) &&
+        near(restored.parameter_value(ParamId::morph_lfo_division), 10.0) &&
         near(restored.parameter_value(ParamId::morph_lfo_phase_reset), 0.0),
         "morph LFO state restored");
+    require(near(restored.parameter_value(ParamId::cutoff_lfo_enabled), 2.0),
+        "sequencer mode restored");
+    for (std::uint32_t step = 0; step < 8; ++step) {
+        require(near(restored.parameter_value(static_cast<ParamId>(33 + step)), step / 7.0),
+            "sequencer steps restored");
+    }
 
     auto invalid_data = saved;
     invalid_data.data[4] = 99;
@@ -389,8 +412,8 @@ void test_state_roundtrip() {
 
 void test_state_backward_compatibility() {
     const std::vector<double> base_values{2345.0, 0.66, 0.33, 0.0, 1.25};
-    for (const std::uint32_t version : {1u, 2u}) {
-        const std::size_t value_count = version == 1 ? 5 : 23;
+    for (const std::uint32_t version : {1u, 2u, 3u}) {
+        const std::size_t value_count = version == 1 ? 5 : version == 2 ? 23 : 32;
         std::vector<double> values(value_count, 0.0);
         for (std::size_t index = 0; index < value_count; ++index) {
             values[index] = index < base_values.size() ? base_values[index] :
@@ -518,6 +541,63 @@ void test_effective_modulation_values() {
     interface->deactivate(interface);
 }
 
+void test_sequencer_values() {
+    HostContext context;
+    clap_host host = make_host(context);
+    Plugin plugin(&host);
+    require(plugin.init(), "sequencer init");
+    const clap_plugin* interface = plugin.plugin_interface();
+    require(interface->activate(interface, 48000.0, 1, 64) &&
+        interface->start_processing(interface), "sequencer activate");
+    plugin.set_parameter_from_gui(ParamId::cutoff, 1000.0);
+    plugin.set_parameter_from_gui(ParamId::resonance, 0.2);
+    plugin.set_parameter_from_gui(ParamId::morph, 0.0);
+    for (std::uint32_t group = 0; group < 3; ++group) {
+        const std::uint32_t base = 6 + group * 9;
+        plugin.set_parameter_from_gui(static_cast<ParamId>(base), 2.0);
+        plugin.set_parameter_from_gui(static_cast<ParamId>(base + 2), 0.01);
+        plugin.set_parameter_from_gui(static_cast<ParamId>(base + 6), 0.0);
+        plugin.set_parameter_from_gui(static_cast<ParamId>(base + 8), 1.0);
+        plugin.set_parameter_from_gui(static_cast<ParamId>(33 + group * 8), 0.5);
+    }
+    AudioFixture audio;
+    require(interface->process(interface, &audio.process_data) == CLAP_PROCESS_CONTINUE,
+        "sequencer process");
+    require(near(plugin.effective_parameter_value(ParamId::cutoff), 4000.0) &&
+        near(plugin.effective_parameter_value(ParamId::resonance), 0.7) &&
+        near(plugin.effective_parameter_value(ParamId::morph), 1.0),
+        "sequencer effective values are published");
+    require(plugin.sequencer_position(0) == 0 && plugin.sequencer_position(1) == 0 &&
+        plugin.sequencer_position(2) == 0, "sequencer positions are published");
+    require(near(plugin.parameter_value(ParamId::cutoff), 1000.0) &&
+        near(plugin.parameter_value(ParamId::resonance), 0.2) &&
+        near(plugin.parameter_value(ParamId::morph), 0.0),
+        "sequencer preserves base parameter values");
+
+    for (std::uint32_t group = 0; group < 3; ++group)
+        plugin.set_parameter_from_gui(static_cast<ParamId>(33 + group * 8), 1.0);
+    audio.clear();
+    require(interface->process(interface, &audio.process_data) == CLAP_PROCESS_CONTINUE,
+        "sequencer full step process");
+    require(near(plugin.effective_parameter_value(ParamId::cutoff), 16000.0) &&
+        near(plugin.effective_parameter_value(ParamId::resonance), 1.0) &&
+        near(plugin.effective_parameter_value(ParamId::morph), 2.0),
+        "full sequencer steps reach their clamped targets");
+
+    for (std::uint32_t group = 0; group < 3; ++group)
+        plugin.set_parameter_from_gui(static_cast<ParamId>(6 + group * 9), 0.0);
+    audio.clear();
+    require(interface->process(interface, &audio.process_data) == CLAP_PROCESS_CONTINUE,
+        "sequencer off process");
+    require(near(plugin.effective_parameter_value(ParamId::cutoff), 1000.0) &&
+        near(plugin.effective_parameter_value(ParamId::resonance), 0.2) &&
+        near(plugin.effective_parameter_value(ParamId::morph), 0.0) &&
+        plugin.sequencer_position(0) == -1 && plugin.sequencer_position(1) == -1 &&
+        plugin.sequencer_position(2) == -1, "off restores base values and hides step positions");
+    interface->stop_processing(interface);
+    interface->deactivate(interface);
+}
+
 void test_transport_tempo_and_seek() {
     HostContext context;
     clap_host host = make_host(context);
@@ -625,6 +705,7 @@ int main() {
     test_state_backward_compatibility();
     test_processing();
     test_effective_modulation_values();
+    test_sequencer_values();
     test_transport_tempo_and_seek();
     test_parameter_queue_retry_and_latest_value();
     std::cout << "All Bandido plug-in tests passed\n";

@@ -2,6 +2,7 @@
 
 #include "lfo.h"
 #include "moog_ladder.h"
+#include "sequencer.h"
 
 #include <algorithm>
 #include <array>
@@ -28,6 +29,8 @@ public:
             filter.prepare(sample_rate_);
         for (auto& lfo : lfos_)
             lfo.reset_phase();
+        for (auto& sequencer : sequencers_)
+            sequencer.reset_position();
         apply_settings(settings_);
     }
 
@@ -36,6 +39,8 @@ public:
             filter.reset();
         for (auto& lfo : lfos_)
             lfo.reset_phase();
+        for (auto& sequencer : sequencers_)
+            sequencer.reset_position();
         apply_settings(settings_);
     }
 
@@ -65,10 +70,27 @@ public:
         return lfos_[index < lfos_.size() ? index : 0].phase();
     }
 
+    void set_sequencer_settings(std::size_t index, const SequencerSettings& settings) noexcept {
+        if (index < sequencers_.size())
+            sequencers_[index].set_settings(settings);
+    }
+
+    const SequencerSettings& sequencer_settings(std::size_t index) const noexcept {
+        return sequencers_[index < sequencers_.size() ? index : 0].settings();
+    }
+
+    int sequencer_position(std::size_t index) const noexcept {
+        return index < sequencers_.size() ? sequencers_[index].position() : -1;
+    }
+
     void reset_lfo_phases_on_seek() noexcept {
         for (auto& lfo : lfos_) {
             if (lfo.settings().phase_reset)
                 lfo.reset_phase();
+        }
+        for (auto& sequencer : sequencers_) {
+            if (sequencer.settings().phase_reset)
+                sequencer.reset_position();
         }
     }
 
@@ -78,8 +100,11 @@ public:
 
     template <typename T>
     void process(T* left, T* right, std::size_t frames) noexcept {
-        const bool modulation_active = lfos_[0].settings().enabled ||
-            lfos_[1].settings().enabled || lfos_[2].settings().enabled;
+        bool modulation_active = false;
+        for (std::size_t index = 0; index < lfos_.size(); ++index) {
+            modulation_active = modulation_active || lfos_[index].settings().enabled ||
+                sequencers_[index].settings().enabled;
+        }
         if (!modulation_active) {
             apply_settings(settings_);
             process_range(left, right, 0, frames);
@@ -88,19 +113,20 @@ public:
         std::size_t offset = 0;
         while (offset < frames) {
             const std::size_t count = std::min<std::size_t>(16, frames - offset);
-            const double cutoff_modulation = lfos_[0].advance(
-                static_cast<std::uint32_t>(count), sample_rate_, tempo_);
-            const double resonance_modulation = lfos_[1].advance(
-                static_cast<std::uint32_t>(count), sample_rate_, tempo_);
-            const double morph_modulation = lfos_[2].advance(
-                static_cast<std::uint32_t>(count), sample_rate_, tempo_);
+            const auto chunk = static_cast<std::uint32_t>(count);
+            const double cutoff_modulation =
+                lfos_[0].advance(chunk, sample_rate_, tempo_) * lfos_[0].settings().strength +
+                sequencers_[0].advance(chunk, sample_rate_, tempo_);
+            const double resonance_modulation =
+                lfos_[1].advance(chunk, sample_rate_, tempo_) * lfos_[1].settings().strength +
+                sequencers_[1].advance(chunk, sample_rate_, tempo_);
+            const double morph_modulation =
+                lfos_[2].advance(chunk, sample_rate_, tempo_) * lfos_[2].settings().strength +
+                sequencers_[2].advance(chunk, sample_rate_, tempo_);
             FilterSettings effective = settings_;
-            effective.cutoff = settings_.cutoff * std::pow(2.0,
-                cutoff_modulation * lfos_[0].settings().strength * 4.0);
-            effective.resonance = settings_.resonance +
-                resonance_modulation * lfos_[1].settings().strength;
-            effective.morph = settings_.morph +
-                morph_modulation * lfos_[2].settings().strength * 2.0;
+            effective.cutoff = settings_.cutoff * std::pow(2.0, cutoff_modulation * 4.0);
+            effective.resonance = settings_.resonance + resonance_modulation;
+            effective.morph = settings_.morph + morph_modulation * 2.0;
             apply_settings(effective);
             process_range(left, right, offset, count);
             offset += count;
@@ -176,6 +202,7 @@ private:
 
     std::array<MoogLadder, 2> filters_{};
     std::array<Lfo, 3> lfos_{};
+    std::array<Sequencer, 3> sequencers_{};
     FilterSettings settings_{};
     FilterSettings effective_settings_{};
     double sample_rate_ = 48000.0;

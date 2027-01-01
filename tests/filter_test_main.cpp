@@ -212,18 +212,20 @@ void test_lfo_waveforms_directions_and_tempo() {
     lfo.advance(125, 1000.0, 120.0);
     require(near(lfo.phase(), 0.5), "1/8 tempo sync runs at 4 Hz at 120 BPM");
 
-    const double long_division_phases[3] = {0.03125, 0.02083333333333333, 0.015625};
-    for (std::uint32_t index = 0; index < 3; ++index) {
+    const double long_division_phases[5] = {
+        0.03125, 0.02083333333333333, 0.015625, 0.0078125, 0.00390625
+    };
+    for (std::uint32_t index = 0; index < 5; ++index) {
         settings.tempo_division = 6 + index;
         lfo.set_settings(settings);
         lfo.reset_phase();
         lfo.advance(125, 1000.0, 120.0);
         require(near(lfo.phase(), long_division_phases[index]),
-            "2/1, 3/1 and 4/1 use eight, twelve and sixteen beats");
+            "long tempo divisions use their defined beat lengths");
     }
     settings.tempo_division = 99;
     lfo.set_settings(settings);
-    require(lfo.settings().tempo_division == 8, "tempo division clamps to 4/1");
+    require(lfo.settings().tempo_division == 10, "tempo division clamps to 16/1");
 }
 
 void test_effective_modulation_and_seek_reset() {
@@ -285,6 +287,89 @@ void test_effective_modulation_and_seek_reset() {
         near(engine.lfo_phase(2), 0.0), "full reset clears all three LFO phase pointers");
 }
 
+void test_sequencer_timing_and_modulation() {
+    Sequencer sequencer;
+    SequencerSettings settings;
+    settings.enabled = true;
+    settings.speed_hz = 2.0;
+    for (std::size_t index = 0; index < sequencer_step_count; ++index)
+        settings.steps[index] = static_cast<double>(index) / 7.0;
+    sequencer.set_settings(settings);
+    require(sequencer.position() == 0 && near(sequencer.advance(0, 1000.0, 120.0), 0.0),
+        "sequencer starts at step one");
+    sequencer.advance(500, 1000.0, 120.0);
+    require(sequencer.position() == 1 &&
+        near(sequencer.advance(0, 1000.0, 120.0), 1.0 / 7.0),
+        "free speed advances one step");
+    for (int index = 0; index < 7; ++index)
+        sequencer.advance(500, 1000.0, 120.0);
+    require(sequencer.position() == 0, "sequencer wraps after eight steps");
+
+    settings.tempo_sync = true;
+    settings.tempo_division = 3;
+    sequencer.set_settings(settings);
+    sequencer.reset_position();
+    sequencer.advance(250, 1000.0, 120.0);
+    require(sequencer.position() == 1, "1/8 sets the sequencer step length at 120 BPM");
+    settings.tempo_division = 9;
+    sequencer.set_settings(settings);
+    sequencer.reset_position();
+    sequencer.advance(1000, 1000.0, 120.0);
+    require(sequencer.position() == 0 && near(sequencer.progress(), 0.0625),
+        "8/1 uses 32 beats per sequencer step");
+    settings.tempo_division = 10;
+    sequencer.set_settings(settings);
+    sequencer.reset_position();
+    sequencer.advance(1000, 1000.0, 120.0);
+    require(sequencer.position() == 0 && near(sequencer.progress(), 0.03125),
+        "16/1 uses 64 beats per sequencer step");
+    settings.tempo_division = 99;
+    sequencer.set_settings(settings);
+    require(sequencer.settings().tempo_division == 10, "sequencer division clamps to 16/1");
+
+    FilterEngine engine;
+    engine.prepare(1000.0);
+    FilterSettings base;
+    base.cutoff = 100.0;
+    base.resonance = 0.25;
+    base.morph = 0.0;
+    engine.set_settings(base);
+    SequencerSettings engine_settings;
+    engine_settings.enabled = true;
+    engine_settings.speed_hz = 0.01;
+    engine_settings.steps[0] = 0.5;
+    for (std::size_t index = 0; index < 3; ++index)
+        engine.set_sequencer_settings(index, engine_settings);
+    std::vector<float> left(64, 0.0f);
+    std::vector<float> right(64, 0.0f);
+    engine.process(left.data(), right.data(), 16);
+    require(near(engine.effective_settings().cutoff, 400.0) &&
+        near(engine.effective_settings().resonance, 0.75) &&
+        near(engine.effective_settings().morph, 1.0),
+        "sequencer steps apply fixed full positive modulation");
+    require(near(engine.settings().cutoff, 100.0) &&
+        near(engine.settings().resonance, 0.25) && near(engine.settings().morph, 0.0),
+        "sequencer modulation preserves base settings");
+
+    engine_settings.speed_hz = 20.0;
+    for (std::size_t index = 0; index < 3; ++index)
+        engine.set_sequencer_settings(index, engine_settings);
+    engine.process(left.data(), right.data(), 60);
+    require(engine.sequencer_position(0) == 1 && engine.sequencer_position(1) == 1 &&
+        engine.sequencer_position(2) == 1, "all sequencer positions advance during processing");
+    engine.reset_lfo_phases_on_seek();
+    require(engine.sequencer_position(0) == 0 && engine.sequencer_position(1) == 0 &&
+        engine.sequencer_position(2) == 0, "seek resets sequencers to step one");
+
+    engine_settings.phase_reset = false;
+    for (std::size_t index = 0; index < 3; ++index)
+        engine.set_sequencer_settings(index, engine_settings);
+    engine.process(left.data(), right.data(), 60);
+    engine.reset_lfo_phases_on_seek();
+    require(engine.sequencer_position(0) == 1 && engine.sequencer_position(1) == 1 &&
+        engine.sequencer_position(2) == 1, "sequencer seek reset can be disabled");
+}
+
 }
 
 int main() {
@@ -293,6 +378,7 @@ int main() {
     test_response_drive_and_reset();
     test_lfo_waveforms_directions_and_tempo();
     test_effective_modulation_and_seek_reset();
+    test_sequencer_timing_and_modulation();
     std::cout << "All Bandido filter tests passed\n";
     return 0;
 }
