@@ -29,24 +29,18 @@ void check_coefficients(const LadderCoefficients& c, double a, double b, double 
 }
 
 void test_coefficient_modes() {
-    check_coefficients(FilterEngine::coefficients_for(0.0, true), 0, 0, 0, 0, 1,
-        "LP24 endpoint");
-    check_coefficients(FilterEngine::coefficients_for(1.0, true), 0, 0, 4, -8, 4,
-        "BP24 endpoint");
-    check_coefficients(FilterEngine::coefficients_for(2.0, true), 1, -4, 6, -4, 1,
-        "HP24 endpoint");
-    check_coefficients(FilterEngine::coefficients_for(0.0, false), 0, 0, 1, 0, 0,
-        "LP12 endpoint");
-    check_coefficients(FilterEngine::coefficients_for(1.0, false), 0, 2, -2, 0, 0,
-        "BP12 endpoint");
-    check_coefficients(FilterEngine::coefficients_for(2.0, false), 1, -2, 1, 0, 0,
-        "HP12 endpoint");
-    check_coefficients(FilterEngine::coefficients_for(0.5, true), 0, 0, 2, -4, 2.5,
+    check_coefficients(FilterEngine::coefficients_for(0.0), 0, 0, 0, 0, 1,
+        "fixed 24dB 4Pole LP endpoint");
+    check_coefficients(FilterEngine::coefficients_for(1.0), 0, 0, 4, -8, 4,
+        "fixed 24dB 4Pole BP endpoint");
+    check_coefficients(FilterEngine::coefficients_for(2.0), 1, -4, 6, -4, 1,
+        "fixed 24dB 4Pole HP endpoint");
+    check_coefficients(FilterEngine::coefficients_for(0.5), 0, 0, 2, -4, 2.5,
         "LP-BP midpoint");
-    check_coefficients(FilterEngine::coefficients_for(1.5, true), 0.5, -2, 5, -6, 2.5,
+    check_coefficients(FilterEngine::coefficients_for(1.5), 0.5, -2, 5, -6, 2.5,
         "BP-HP midpoint");
-    const auto left = FilterEngine::coefficients_for(0.999999, true);
-    const auto right = FilterEngine::coefficients_for(1.000001, true);
+    const auto left = FilterEngine::coefficients_for(0.999999);
+    const auto right = FilterEngine::coefficients_for(1.000001);
     require(near(left.A, right.A, 0.00001) && near(left.B, right.B, 0.00001) &&
         near(left.C, right.C, 0.00001) && near(left.D, right.D, 0.00001) &&
         near(left.E, right.E, 0.00001), "morph is continuous at BP");
@@ -62,12 +56,11 @@ void test_settings_and_silence() {
     settings.input_volume_db = -120.0;
     settings.output_volume_db = -120.0;
     settings.morph = 3.0;
-    settings.high_slope = false;
     engine.set_settings(settings);
     require(near(engine.settings().cutoff, 20000.0) && near(engine.settings().resonance, 1.0) &&
         near(engine.settings().drive, 0.0) && near(engine.settings().input_volume_db, -60.0) &&
         near(engine.settings().output_volume_db, -60.0) &&
-        near(engine.settings().morph, 2.0) && !engine.settings().high_slope,
+        near(engine.settings().morph, 2.0),
         "settings are clamped");
 
     settings.cutoff = std::numeric_limits<double>::quiet_NaN();

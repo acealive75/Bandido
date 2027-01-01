@@ -19,7 +19,6 @@ struct FilterSettings {
     double input_volume_db = 0.0;
     double output_volume_db = 0.0;
     double morph = 0.0;
-    bool high_slope = true;
 };
 
 inline double filter_drive(double input, double amount) noexcept {
@@ -154,11 +153,11 @@ public:
         }
     }
 
-    static LadderCoefficients coefficients_for(double morph, bool high_slope) noexcept {
+    static LadderCoefficients coefficients_for(double morph) noexcept {
         morph = std::isfinite(morph) ? std::clamp(morph, 0.0, 2.0) : 0.0;
-        const auto lp = high_slope ? MoogLadder::makeLoPass24() : MoogLadder::makeLoPass12();
-        const auto bp = high_slope ? MoogLadder::makeBandPass24() : MoogLadder::makeBandPass12();
-        const auto hp = high_slope ? MoogLadder::makeHiPass24() : MoogLadder::makeHiPass12();
+        const auto lp = MoogLadder::makeLoPass24();
+        const auto bp = MoogLadder::makeBandPass24();
+        const auto hp = MoogLadder::makeHiPass24();
         if (morph <= 1.0)
             return mix(lp, bp, morph);
         return mix(bp, hp, morph - 1.0);
@@ -201,8 +200,7 @@ private:
         effective_settings_ = sanitize(settings);
         input_gain_ = std::pow(10.0, effective_settings_.input_volume_db / 20.0);
         output_gain_ = std::pow(10.0, effective_settings_.output_volume_db / 20.0);
-        const auto coefficients = coefficients_for(effective_settings_.morph,
-            effective_settings_.high_slope);
+        const auto coefficients = coefficients_for(effective_settings_.morph);
         for (auto& filter : filters_) {
             filter.setCriticalFrequency(effective_settings_.cutoff);
             filter.setResonance(effective_settings_.resonance);

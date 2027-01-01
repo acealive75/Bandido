@@ -11,7 +11,7 @@
 namespace bandido {
 namespace {
 
-constexpr std::uint32_t state_version = 10;
+constexpr std::uint32_t state_version = 11;
 constexpr std::size_t state_header_v1_size = 48;
 constexpr std::size_t state_header_v2_size = 192;
 constexpr std::size_t state_header_v3_size = 264;
@@ -21,7 +21,8 @@ constexpr std::size_t state_header_v6_size = 504;
 constexpr std::size_t state_header_v7_size = 512;
 constexpr std::size_t state_header_v8_size = 520;
 constexpr std::size_t state_header_v9_size = 528;
-constexpr std::size_t state_header_size = 520;
+constexpr std::size_t state_header_v10_size = 520;
+constexpr std::size_t state_header_size = 512;
 constexpr std::size_t state_max_size = 528;
 
 bool parse_number(const char* text, double& value, const char*& end) noexcept {
@@ -171,10 +172,6 @@ bool Plugin::params_value_to_text_entry(const clap_plugin* plugin, clap_id id, d
         std::snprintf(out, capacity, "%.0f %%", value * 100.0);
         return true;
     }
-    if (param == ParamId::slope) {
-        internal::copy_text(out, capacity, value >= 0.5 ? "24 dB" : "12 dB");
-        return true;
-    }
     if (param == ParamId::morph) {
         if (value <= 0.0)
             internal::copy_text(out, capacity, "LP");
@@ -224,16 +221,6 @@ bool Plugin::params_text_to_value_entry(const clap_plugin* plugin, clap_id id,
     if (*text == '\0')
         return false;
 
-    if (param == ParamId::slope) {
-        if (internal::text_equals(text, "12") || internal::text_equals(text, "12 dB")) {
-            *value = 0.0;
-            return true;
-        }
-        if (internal::text_equals(text, "24") || internal::text_equals(text, "24 dB")) {
-            *value = 1.0;
-            return true;
-        }
-    }
     if (param == ParamId::morph) {
         if (internal::text_equals(text, "LP")) {
             *value = 0.0;
@@ -372,13 +359,6 @@ bool Plugin::params_text_to_value_entry(const clap_plugin* plugin, clap_id id,
             else
                 return false;
         }
-    } else if (param == ParamId::slope) {
-        if (parsed == 12.0)
-            parsed = 0.0;
-        else if (parsed == 24.0)
-            parsed = 1.0;
-        if (*end != '\0')
-            return false;
     } else if (*end != '\0') {
         return false;
     }
@@ -484,6 +464,9 @@ bool Plugin::state_load_entry(const clap_plugin* plugin, const clap_istream* str
         } else if (version == 9) {
             header_size = state_header_v9_size;
             value_count = 65;
+        } else if (version == 10) {
+            header_size = state_header_v10_size;
+            value_count = 64;
         } else if (version == state_version) {
             header_size = state_header_size;
             value_count = param_count;
@@ -494,12 +477,14 @@ bool Plugin::state_load_entry(const clap_plugin* plugin, const clap_istream* str
             return false;
         for (std::uint32_t index = 0; index < param_count; ++index) {
             const ParamId id = param_id_from_index(index);
+            const std::uint32_t source_index = version == state_version
+                ? index : static_cast<std::uint32_t>(id) - 1;
             double value = param_default(id);
-            if (index < value_count) {
-                const std::uint64_t bits = internal::read_u64(data.data() + 8 + index * 8);
+            if (source_index < value_count) {
+                const std::uint64_t bits = internal::read_u64(data.data() + 8 + source_index * 8);
                 std::memcpy(&value, &bits, sizeof(value));
             }
-            self->values_[index].store(coerce_param(id, value), std::memory_order_release);
+            self->values_[param_index(id)].store(coerce_param(id, value), std::memory_order_release);
         }
         self->parameters_dirty_.store(true, std::memory_order_release);
         if (self->host_params_ != nullptr && self->host_params_->rescan != nullptr)

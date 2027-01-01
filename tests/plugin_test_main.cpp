@@ -225,7 +225,7 @@ void test_factory_and_parameters() {
     const auto* descriptor = factory->get_plugin_descriptor(factory, 0);
     require(descriptor != nullptr && std::string(descriptor->id) == "com.bandido.moogautofilter",
         "descriptor id");
-    require(std::string(descriptor->name) == "Bandido - Vintage Auto Filter", "descriptor name");
+    require(std::string(descriptor->name) == "Bandido - Vintage Auto Filter 24dB 4Pole", "descriptor name");
     require(std::string(descriptor->vendor) == "Andreas Kleinwächter", "descriptor vendor");
     require(editor_base_width == 1040 && editor_base_height == 720, "editor base size");
 
@@ -234,75 +234,78 @@ void test_factory_and_parameters() {
     const clap_plugin* plugin = factory->create_plugin(factory, &host, descriptor->id);
     require(plugin != nullptr && plugin->init(plugin), "create and init");
     const auto* params = params_for(plugin);
-    require(params != nullptr && params->count(plugin) == 64 && param_count == 64,
+    require(params != nullptr && params->count(plugin) == 63 && param_count == 63,
         "parameter count");
+    require(param_index(ParamId::legacy_slope) < 0 && param_index(ParamId::morph) == 4 &&
+        param_id_from_index(3) == ParamId::morph &&
+        param_id_from_index(62) == ParamId::input_volume,
+        "removed slope leaves a legacy storage gap without changing other ids");
     clap_param_info info{};
     require(params->get_info(plugin, 0, &info) && info.id == 1 && info.min_value == 20.0 &&
         info.max_value == 20000.0 && info.default_value == 1000.0, "cutoff info");
-    require(params->get_info(plugin, 3, &info) && info.id == 4 &&
-        (info.flags & CLAP_PARAM_IS_STEPPED) != 0, "slope info");
-    require(params->get_info(plugin, 4, &info) && info.id == 5 && info.max_value == 2.0 &&
+    require(params->get_info(plugin, 3, &info) && info.id == 5 && info.max_value == 2.0 &&
         (info.flags & CLAP_PARAM_IS_STEPPED) == 0, "continuous morph info");
-    require(params->get_info(plugin, 23, &info) && info.id == 24 &&
+    require(params->get_info(plugin, 22, &info) && info.id == 24 &&
         std::string(info.name) == "Morph Mode" &&
         std::string(info.module) == "Morph LFO/SEQ" && info.default_value == 0.0 &&
         info.max_value == 2.0 && (info.flags & CLAP_PARAM_IS_STEPPED) != 0,
         "morph LFO mode info");
-    require(params->get_info(plugin, 24, &info) && info.id == 25 &&
+    require(params->get_info(plugin, 23, &info) && info.id == 25 &&
         info.max_value == 6.0 && (info.flags & CLAP_PARAM_IS_STEPPED) != 0,
         "seven waveform shapes are available");
-    require(params->get_info(plugin, 30, &info) && info.id == 31 &&
+    require(params->get_info(plugin, 29, &info) && info.id == 31 &&
         info.min_value == 0.0 && info.max_value == 11.0 && info.default_value == 3.0 &&
         (info.flags & CLAP_PARAM_IS_STEPPED) != 0, "morph LFO division info");
-    require(params->get_info(plugin, 31, &info) && info.id == 32 &&
+    require(params->get_info(plugin, 30, &info) && info.id == 32 &&
         info.default_value == 1.0 && (info.flags & CLAP_PARAM_IS_STEPPED) != 0,
         "morph LFO phase reset info");
-    require(params->get_info(plugin, 32, &info) && info.id == 33 &&
+    require(params->get_info(plugin, 31, &info) && info.id == 33 &&
         std::string(info.name) == "Cutoff SEQ Step 1" &&
         std::string(info.module) == "Cutoff SEQ" && info.min_value == 0.0 &&
         info.max_value == 1.0 && info.default_value == 0.0 &&
         (info.flags & CLAP_PARAM_IS_STEPPED) == 0, "cutoff sequencer step info");
-    require(params->get_info(plugin, 55, &info) && info.id == 56 &&
+    require(params->get_info(plugin, 54, &info) && info.id == 56 &&
         std::string(info.name) == "Morph SEQ Step 8" &&
         std::string(info.module) == "Morph SEQ", "morph sequencer step info");
-    require(params->get_info(plugin, 56, &info) && info.id == 57 &&
+    require(params->get_info(plugin, 55, &info) && info.id == 57 &&
         std::string(info.name) == "Cutoff SEQ Glide" &&
         std::string(info.module) == "Cutoff SEQ" && info.max_value == 3.0 &&
         info.default_value == 0.0 && (info.flags & CLAP_PARAM_IS_STEPPED) != 0,
         "cutoff sequencer glide info");
-    require(params->get_info(plugin, 58, &info) && info.id == 59 &&
+    require(params->get_info(plugin, 57, &info) && info.id == 59 &&
         std::string(info.name) == "Morph SEQ Glide", "morph sequencer glide info");
-    require(params->get_info(plugin, 59, &info) && info.id == 60 &&
+    require(params->get_info(plugin, 58, &info) && info.id == 60 &&
         std::string(info.name) == "Cutoff Swing" &&
         std::string(info.module) == "Cutoff LFO/SEQ" && info.min_value == 0.0 &&
         info.max_value == 1.0 && info.default_value == 0.0 &&
         (info.flags & CLAP_PARAM_IS_STEPPED) == 0, "cutoff swing info");
-    require(params->get_info(plugin, 62, &info) && info.id == 63 &&
+    require(params->get_info(plugin, 61, &info) && info.id == 63 &&
         std::string(info.name) == "Volume Out" && std::string(info.module) == "Output" &&
         info.min_value == -60.0 && info.max_value == 12.0 && info.default_value == 0.0 &&
         (info.flags & CLAP_PARAM_IS_STEPPED) == 0, "output volume info");
-    require(params->get_info(plugin, 63, &info) && info.id == 64 &&
+    require(params->get_info(plugin, 62, &info) && info.id == 64 &&
         std::string(info.name) == "Input Gain" && std::string(info.module) == "Input" &&
         info.min_value == -60.0 && info.max_value == 12.0 && info.default_value == 0.0 &&
         (info.flags & CLAP_PARAM_IS_STEPPED) == 0, "input volume info");
     for (std::uint32_t index = 0; index < param_count; ++index) {
-        require(params->get_info(plugin, index, &info) && info.id == index + 1 &&
+        require(params->get_info(plugin, index, &info) && info.id == static_cast<clap_id>(param_id_from_index(index)) &&
             info.name[0] != '\0' && info.module[0] != '\0' &&
             info.min_value <= info.default_value && info.default_value <= info.max_value,
             "complete parameter metadata");
     }
     double removed_value = 0.0;
-    require(!params->get_info(plugin, 64, &info) &&
+    require(!params->get_info(plugin, 63, &info) &&
+        !params->get_value(plugin, 4, &removed_value) &&
         !params->get_value(plugin, 65, &removed_value),
-        "removed drive mode parameter is absent");
+        "removed slope and drive mode parameters are absent");
 
     char text[64]{};
     require(params->value_to_text(plugin, 1, 1000.0, text, sizeof(text)) &&
         std::string(text) == "1.00 kHz", "cutoff text");
     require(params->value_to_text(plugin, 2, 0.744, text, sizeof(text)) &&
         std::string(text) == "74 %", "resonance text");
-    require(params->value_to_text(plugin, 4, 1.0, text, sizeof(text)) &&
-        std::string(text) == "24 dB", "slope text");
+    require(!params->value_to_text(plugin, 4, 1.0, text, sizeof(text)),
+        "removed slope text");
     require(params->value_to_text(plugin, 63, -6.0, text, sizeof(text)) &&
         std::string(text) == "-6.0 dB", "output volume text");
     require(params->value_to_text(plugin, 64, -3.0, text, sizeof(text)) &&
@@ -360,8 +363,8 @@ void test_factory_and_parameters() {
         "cutoff parse");
     require(params->text_to_value(plugin, 2, "74 %", &value) && near(value, 0.74),
         "percentage parse");
-    require(params->text_to_value(plugin, 4, "24 dB", &value) && near(value, 1.0),
-        "slope parse");
+    require(!params->text_to_value(plugin, 4, "24 dB", &value),
+        "removed slope parse");
     require(params->text_to_value(plugin, 63, "-6.0 dB", &value) && near(value, -6.0),
         "output volume parse");
     require(params->text_to_value(plugin, 64, "-3.0 dB", &value) && near(value, -3.0),
@@ -422,7 +425,6 @@ void test_state_roundtrip() {
     source.set_parameter_from_gui(ParamId::drive, 0.33);
     source.set_parameter_from_gui(ParamId::input_volume, -3.0);
     source.set_parameter_from_gui(ParamId::output_volume, -6.0);
-    source.set_parameter_from_gui(ParamId::slope, 0.0);
     source.set_parameter_from_gui(ParamId::morph, 1.25);
     source.set_parameter_from_gui(ParamId::morph_lfo_enabled, 1.0);
     source.set_parameter_from_gui(ParamId::morph_lfo_shape, 3.0);
@@ -446,8 +448,8 @@ void test_state_roundtrip() {
     MemoryStream saved;
     saved.max_chunk = 3;
     auto output = saved.output();
-    require(state->save(interface, &output) && saved.data.size() == 520 &&
-        saved.data[4] == 10, "state partial writes");
+    require(state->save(interface, &output) && saved.data.size() == 512 &&
+        saved.data[4] == 11, "state partial writes");
 
     Plugin restored(&host);
     require(restored.init(), "state restored init");
@@ -461,7 +463,6 @@ void test_state_roundtrip() {
         near(restored.parameter_value(ParamId::drive), 0.33) &&
         near(restored.parameter_value(ParamId::input_volume), -3.0) &&
         near(restored.parameter_value(ParamId::output_volume), -6.0) &&
-        near(restored.parameter_value(ParamId::slope), 0.0) &&
         near(restored.parameter_value(ParamId::morph), 1.25), "state values restored");
     for (std::uint32_t index = 0; index < param_count; ++index) {
         const ParamId id = param_id_from_index(index);
@@ -495,19 +496,23 @@ void test_state_roundtrip() {
 
 void test_state_backward_compatibility() {
     const std::vector<double> base_values{2345.0, 0.66, 0.33, 0.0, 1.25};
-    constexpr std::size_t value_counts[] = {0, 5, 23, 32, 56, 59, 62, 63, 64, 65};
-    for (const std::uint32_t version : {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u}) {
+    constexpr std::size_t value_counts[] = {0, 5, 23, 32, 56, 59, 62, 63, 64, 65, 64};
+    for (const std::uint32_t version : {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u}) {
         const std::size_t value_count = value_counts[version];
         std::vector<double> values(value_count, 0.0);
         for (std::size_t index = 0; index < value_count; ++index) {
-            values[index] = index < base_values.size() ? base_values[index] :
-                param_default(param_id_from_index(static_cast<std::uint32_t>(index)));
+            const ParamId legacy_id = static_cast<ParamId>(index + 1);
+            values[index] = param_index(legacy_id) >= 0
+                ? param_min(legacy_id) + 0.37 * (param_max(legacy_id) - param_min(legacy_id))
+                : 0.0;
         }
+        for (std::size_t index = 0; index < base_values.size() && index < value_count; ++index)
+            values[index] = base_values[index];
         if (version >= 7)
             values[62] = -6.0;
         if (version >= 8)
             values[63] = -3.0;
-        if (version >= 9)
+        if (version == 9)
             values[64] = 2.0;
         HostContext context;
         clap_host host = make_host(context);
@@ -521,11 +526,10 @@ void test_state_backward_compatibility() {
             "old state version accepted");
         for (std::uint32_t index = 0; index < param_count; ++index) {
             const ParamId id = param_id_from_index(index);
-            double expected = index < base_values.size() ? base_values[index] : param_default(id);
-            if (version >= 7 && index == 62)
-                expected = -6.0;
-            if (version >= 8 && index == 63)
-                expected = -3.0;
+            const std::uint32_t legacy_index = static_cast<std::uint32_t>(id) - 1;
+            double expected = param_default(id);
+            if (legacy_index < value_count)
+                expected = coerce_param(id, values[legacy_index]);
             require(near(plugin.parameter_value(id), expected),
                 "old state values and new defaults are correct");
         }

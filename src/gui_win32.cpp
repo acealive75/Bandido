@@ -28,10 +28,6 @@ constexpr double meter_bottom = 342.0;
 constexpr double left_meter_x = -34.0;
 constexpr double right_meter_x = content_base_width + 24.0;
 constexpr double meter_width = 10.0;
-constexpr double slope_x = 650.0;
-constexpr double slope_y = 24.0;
-constexpr double slope_height = 30.0;
-constexpr double slope_button_width = 134.0;
 constexpr double panel_y = 356.0;
 constexpr double panel_width = 300.0;
 constexpr double panel_height = 322.0;
@@ -110,7 +106,6 @@ struct Layout {
 enum class HitKind {
     none,
     main_slider,
-    slope,
     lfo_slider,
     lfo_button,
     sequencer_slider,
@@ -166,7 +161,7 @@ public:
 
     void suggest_title(const char*) noexcept override {
         if (hwnd_ != nullptr)
-            SetWindowTextW(hwnd_, L"Bandido - Vintage Auto Filter");
+            SetWindowTextW(hwnd_, L"Bandido - Vintage Auto Filter 24dB 4Pole");
     }
 
     bool show() noexcept override {
@@ -276,11 +271,6 @@ private:
             track_x + track_width, row_y[row] + 4.0 + track_height};
     }
 
-    RectD slope_button(int button) const noexcept {
-        const double left = slope_x + button * (slope_button_width + 10.0);
-        return RectD{left, slope_y, left + slope_button_width, slope_y + slope_height};
-    }
-
     double lfo_slider_y(int slot) const noexcept {
         return panel_y + 70.0 + (slot - 2) * 28.0;
     }
@@ -332,10 +322,6 @@ private:
             if (inside(point, RectD{track_x - 12.0, row_y[row] - 6.0,
                 track_x + track_width + 12.0, bottom}))
                 return Hit{HitKind::main_slider, row, -1, row_param(row)};
-        }
-        for (int button = 0; button < 2; ++button) {
-            if (inside(point, slope_button(button)))
-                return Hit{HitKind::slope, button, -1, ParamId::slope};
         }
         for (int index = 0; index < 3; ++index) {
             for (const int slot : {0, 1, 5, 6, 7, 8}) {
@@ -398,7 +384,7 @@ private:
         const DWORD style = floating ? WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN
             : WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN;
         const DWORD ex_style = floating ? WS_EX_TOOLWINDOW : 0;
-        hwnd_ = CreateWindowExW(ex_style, window_class_name, L"Bandido - Vintage Auto Filter", style,
+        hwnd_ = CreateWindowExW(ex_style, window_class_name, L"Bandido - Vintage Auto Filter 24dB 4Pole", style,
             CW_USEDEFAULT, CW_USEDEFAULT, static_cast<int>(width_), static_cast<int>(height_),
             parent, nullptr, module_handle, this);
         if (hwnd_ == nullptr)
@@ -471,11 +457,10 @@ private:
     }
 
     void activate_button(const Hit& hit, int direction = 1) noexcept {
-        if (hit.kind != HitKind::slope && hit.kind != HitKind::lfo_button &&
-            hit.kind != HitKind::sequencer_glide && hit.kind != HitKind::sync_swing)
+        if (hit.kind != HitKind::lfo_button && hit.kind != HitKind::sequencer_glide &&
+            hit.kind != HitKind::sync_swing)
             return;
-        double value = hit.kind == HitKind::slope ? hit.index :
-            delegate_.parameter_value(hit.id);
+        double value = delegate_.parameter_value(hit.id);
         if (hit.kind == HitKind::lfo_button) {
             if (hit.slot == 6 || hit.slot == 8) {
                 value = value >= 0.5 ? 0.0 : 1.0;
@@ -548,7 +533,7 @@ private:
 
         draw_text(dc, layout, L"BANDIDO", layout.rect(32, 12, 170, 42),
             24, RGB(170, 170, 178), true, DT_LEFT);
-        draw_text(dc, layout, L"VINTAGE AUTO FILTER", layout.rect(172, 12, 500, 42),
+        draw_text(dc, layout, L"VINTAGE AUTO FILTER 24dB 4Pole", layout.rect(172, 12, 900, 42),
             14, RGB(255, 183, 77), true, DT_LEFT);
         draw_main_row(dc, layout, 0, L"Cutoff", hover);
         draw_main_row(dc, layout, 1, L"Resonance", hover);
@@ -556,7 +541,6 @@ private:
         draw_main_row(dc, layout, 3, L"Filter Morph", hover);
         draw_main_row(dc, layout, 4, L"Input Gain", hover);
         draw_main_row(dc, layout, 5, L"Volume Out", hover);
-        draw_slope(dc, layout, hover);
         draw_meters(dc, layout);
         for (int index = 0; index < 3; ++index)
             draw_lfo_panel(dc, layout, index, hover);
@@ -684,17 +668,6 @@ private:
             std::swprintf(output, capacity, L"LP-BP %.0f %%", value * 100.0);
         } else {
             std::swprintf(output, capacity, L"BP-HP %.0f %%", (value - 1.0) * 100.0);
-        }
-    }
-
-    void draw_slope(HDC dc, const Layout& layout, const Hit& hover) noexcept {
-        draw_text(dc, layout, L"Slope", layout.rect(520, slope_y - 4, 630, slope_y + 34),
-            14, RGB(225, 225, 230), true, DT_RIGHT);
-        const int selected = delegate_.parameter_value(ParamId::slope) >= 0.5 ? 1 : 0;
-        const wchar_t* labels[2] = {L"12 dB", L"24 dB"};
-        for (int button = 0; button < 2; ++button) {
-            draw_button(dc, layout, slope_button(button), labels[button], selected == button,
-                same_hit(hover, HitKind::slope, button, -1), 15);
         }
     }
 

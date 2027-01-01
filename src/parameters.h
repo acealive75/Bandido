@@ -12,7 +12,7 @@ enum class ParamId : std::uint32_t {
     cutoff = 1,
     resonance = 2,
     drive = 3,
-    slope = 4,
+    legacy_slope = 4,
     morph = 5,
     cutoff_lfo_enabled = 6,
     cutoff_lfo_shape = 7,
@@ -75,15 +75,21 @@ enum class ParamId : std::uint32_t {
     input_volume = 64
 };
 
-constexpr std::uint32_t param_count = 64;
+constexpr std::uint32_t param_count = 63;
+constexpr std::uint32_t param_storage_count = 64;
 
 constexpr int param_index(ParamId id) noexcept {
     const auto value = static_cast<std::uint32_t>(id);
-    return value >= 1 && value <= param_count ? static_cast<int>(value - 1) : -1;
+    return value >= 1 && value <= param_storage_count && id != ParamId::legacy_slope
+        ? static_cast<int>(value - 1) : -1;
 }
 
 constexpr ParamId param_id_from_index(std::uint32_t index) noexcept {
-    return index < param_count ? static_cast<ParamId>(index + 1) : ParamId::cutoff;
+    if (index >= param_count)
+        return ParamId::cutoff;
+    const std::uint32_t value = index + 1;
+    return static_cast<ParamId>(value >= static_cast<std::uint32_t>(ParamId::legacy_slope)
+        ? value + 1 : value);
 }
 
 constexpr int lfo_group(ParamId id) noexcept {
@@ -125,7 +131,7 @@ constexpr bool is_volume_param(ParamId id) noexcept {
 }
 
 constexpr bool is_stepped_param(ParamId id) noexcept {
-    if (id == ParamId::slope || sequencer_glide_group(id) >= 0)
+    if (sequencer_glide_group(id) >= 0)
         return true;
     const int slot = lfo_slot(id);
     return slot == 0 || slot == 1 || slot == 5 || slot == 6 || slot == 7 || slot == 8;
@@ -162,7 +168,6 @@ constexpr double param_default(ParamId id) noexcept {
     switch (id) {
         case ParamId::cutoff: return 1000.0;
         case ParamId::resonance: return 0.1;
-        case ParamId::slope: return 1.0;
         case ParamId::input_volume:
         case ParamId::output_volume: return 0.0;
         default: break;
@@ -211,7 +216,6 @@ constexpr const char* param_name(ParamId id) noexcept {
         case ParamId::cutoff: return "Cutoff";
         case ParamId::resonance: return "Resonance";
         case ParamId::drive: return "Drive";
-        case ParamId::slope: return "Slope";
         case ParamId::morph: return "Filter Morph";
         case ParamId::output_volume: return "Volume Out";
         case ParamId::input_volume: return "Input Gain";
@@ -247,7 +251,7 @@ constexpr const char* param_module(ParamId id) noexcept {
         return "Input";
     if (id == ParamId::output_volume)
         return "Output";
-    return id == ParamId::morph || id == ParamId::slope ? "Filter" : "Moog";
+    return id == ParamId::morph ? "Filter" : "Moog";
 }
 
 inline double coerce_param(ParamId id, double value) noexcept {

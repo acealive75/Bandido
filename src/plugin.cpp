@@ -19,21 +19,23 @@ const char* descriptor_features[] = {
 const clap_plugin_descriptor plugin_descriptor = {
     CLAP_VERSION_INIT,
     "com.bandido.moogautofilter",
-    "Bandido - Vintage Auto Filter",
+    "Bandido - Vintage Auto Filter 24dB 4Pole",
     "Andreas Kleinwächter",
     "https://github.com/acealive75/Bandido",
     "",
     "",
     "0.1.0",
-    "Stereo vintage-style filter with LP/BP/HP morphing, three LFOs and 8-step sequencers",
+    "Stereo 24dB 4Pole vintage-style filter with LP/BP/HP morphing, three LFOs and 8-step sequencers",
     descriptor_features
 };
 
 }
 
 Plugin::Plugin(const clap_host* host) noexcept : host_(host) {
-    for (std::uint32_t index = 0; index < param_count; ++index)
-        values_[index].store(param_default(param_id_from_index(index)), std::memory_order_release);
+    for (std::uint32_t index = 0; index < param_count; ++index) {
+        const ParamId id = param_id_from_index(index);
+        values_[param_index(id)].store(param_default(id), std::memory_order_release);
+    }
     for (auto& position : sequencer_positions_)
         position.store(-1, std::memory_order_release);
 
@@ -293,7 +295,6 @@ FilterSettings Plugin::current_settings() const noexcept {
     settings.input_volume_db = parameter_value(ParamId::input_volume);
     settings.output_volume_db = parameter_value(ParamId::output_volume);
     settings.morph = parameter_value(ParamId::morph);
-    settings.high_slope = parameter_value(ParamId::slope) >= 0.5;
     return settings;
 }
 
@@ -612,10 +613,12 @@ bool Plugin::emit_parameter_gesture(ParamId id, bool begin,
 
 bool Plugin::reconcile_parameter_gestures(const clap_output_events* out) noexcept {
     for (std::uint32_t index = 0; index < param_count; ++index) {
-        const bool desired = gui_gesture_active_[index].load(std::memory_order_acquire);
-        if (desired == host_gesture_active_[index])
+        const ParamId id = param_id_from_index(index);
+        const int storage_index = param_index(id);
+        const bool desired = gui_gesture_active_[storage_index].load(std::memory_order_acquire);
+        if (desired == host_gesture_active_[storage_index])
             continue;
-        if (!emit_parameter_gesture(param_id_from_index(index), desired, out))
+        if (!emit_parameter_gesture(id, desired, out))
             return false;
     }
     return true;
@@ -652,11 +655,13 @@ void Plugin::drain_parameter_queue(const clap_output_events* out) noexcept {
     }
 
     for (std::uint32_t index = 0; index < param_count; ++index) {
-        const std::uint64_t epoch = overflow_epochs_[index].load(std::memory_order_acquire);
-        if (epoch == 0 || epoch <= sent_value_epochs_[index])
+        const ParamId id = param_id_from_index(index);
+        const int storage_index = param_index(id);
+        const std::uint64_t epoch = overflow_epochs_[storage_index].load(std::memory_order_acquire);
+        if (epoch == 0 || epoch <= sent_value_epochs_[storage_index])
             continue;
-        if (!emit_parameter_value(param_id_from_index(index),
-            overflow_values_[index].load(std::memory_order_acquire), epoch, out))
+        if (!emit_parameter_value(id, overflow_values_[storage_index].load(std::memory_order_acquire),
+            epoch, out))
             return;
     }
     (void)reconcile_parameter_gestures(out);

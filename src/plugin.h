@@ -70,7 +70,7 @@ private:
     std::atomic<bool> active_{false};
     std::atomic<bool> processing_{false};
     double sample_rate_ = 48000.0;
-    std::array<std::atomic<double>, param_count> values_{};
+    std::array<std::atomic<double>, param_storage_count> values_{};
     std::atomic<bool> parameters_dirty_{true};
     std::atomic<double> effective_cutoff_{param_default(ParamId::cutoff)};
     std::atomic<double> effective_resonance_{param_default(ParamId::resonance)};
@@ -88,12 +88,12 @@ private:
 
     ParameterQueue parameter_queue_;
     std::atomic_flag parameter_queue_lock_ = ATOMIC_FLAG_INIT;
-    std::array<std::atomic<std::uint64_t>, param_count> parameter_epochs_{};
-    std::array<std::atomic<std::uint64_t>, param_count> overflow_epochs_{};
-    std::array<std::atomic<double>, param_count> overflow_values_{};
-    std::array<std::atomic<bool>, param_count> gui_gesture_active_{};
-    std::uint64_t sent_value_epochs_[param_count] = {};
-    bool host_gesture_active_[param_count] = {};
+    std::array<std::atomic<std::uint64_t>, param_storage_count> parameter_epochs_{};
+    std::array<std::atomic<std::uint64_t>, param_storage_count> overflow_epochs_{};
+    std::array<std::atomic<double>, param_storage_count> overflow_values_{};
+    std::array<std::atomic<bool>, param_storage_count> gui_gesture_active_{};
+    std::uint64_t sent_value_epochs_[param_storage_count] = {};
+    bool host_gesture_active_[param_storage_count] = {};
 
     std::mutex editor_mutex_;
     Editor* editor_ = nullptr;

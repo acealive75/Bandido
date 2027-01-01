@@ -1,13 +1,13 @@
-# Bandido - Vintage Auto Filter
+# Bandido - Vintage Auto Filter 24dB 4Pole
 
-**Bandido - Vintage Auto Filter** ist ein eigenständiges Stereo-CLAP-Audiofilter für Windows 11 und REAPER 7. Es wird als Audio-Effekt in eine vorhandene Spur eingefügt, nicht als Instrument. Die Oberfläche ist groß, skalierbar und in einem schlichten Dark/Orange-Design gehalten.
+**Bandido - Vintage Auto Filter 24dB 4Pole** ist ein eigenständiges Stereo-CLAP-Audiofilter für Windows 11 und REAPER 7. Es wird als Audio-Effekt in eine vorhandene Spur eingefügt, nicht als Instrument. Die Oberfläche ist groß, skalierbar und in einem schlichten Dark/Orange-Design gehalten.
 
 ## Funktionen
 
 - Stereo-Audio-Ein- und -Ausgang; Mono-Eingang wird auf beide Ausgangskanäle verteilt
 - Moog-Ladder-Filter auf Basis von [OpenLadderFilter](https://github.com/DaanKS/OpenLadderFilter) unter der MIT-Lizenz
 - Kontinuierlicher Morph-Regler **LP ↔ BP ↔ HP**
-- Umschaltbare Flankensteilheit mit **12 und 24 dB/Oktave**
+- Fest eingestellter **24dB-4Pole**-Filter ohne Umschaltmöglichkeit
 - Cutoff, Resonance, Drive, **Input Gain** vor der Sättigung und **Volume Out** nach Filter und Sättigung
 - Eigener, deutlich hörbarer **Filter Drive** mit asymmetrischer Sättigung vor dem Moog-Filter
 - Farbige **Input-/Output-Peak-Meter** mit dB-Skala in eigenen seitlichen Spalten
@@ -27,12 +27,11 @@
 | Drive | 0–100 % | 0 % | Stärke des eigenen Filter Drive vor dem Moog-Filter, unabhängig von Resonance |
 | Input Gain | −60–+12 dB | 0 dB | Eingangslautstärke vor Filter und Drive; reduziert auch den Drive-Pegel |
 | Volume Out | −60–+12 dB | 0 dB | Ausgangslautstärke nach Filter und Drive; zum Verhindern von Übersteuerung absenken |
-| Slope | 12/24 dB | 24 dB | Flankensteilheit der LP-, BP- und HP-Modi |
 | Filter Morph | LP–BP–HP | LP | Kontinuierliche Überblendung der Filterkoeffizienten |
 
 Der Morph-Regler kennt keine harten Modusgrenzen: Zwischen **LP** und **BP** sowie zwischen **BP** und **HP** werden die Koeffizienten stetig ineinander übergeführt. Die Host-Anzeige zeigt beispielsweise **LP-BP 50 %**.
 
-**Input Gain** und **Volume Out** stehen als fünfte und sechste große Reglerzeile unter **Filter Morph**. **Slope** liegt platzsparend in der Titelzeile; die Oberfläche bleibt bei 1040 × 720 Pixeln. Doppelklick auf einen Gain-Regler setzt wieder **0 dB**.
+**Input Gain** und **Volume Out** stehen als fünfte und sechste große Reglerzeile unter **Filter Morph**. Der Zusatz **24dB 4Pole** steht im GUI- und Plugin-Titel; die Oberfläche bleibt bei 1040 × 720 Pixeln. Doppelklick auf einen Gain-Regler setzt wieder **0 dB**.
 
 Links zeigt das **Input-Meter** den Pegel nach Input Gain, rechts das **Output-Meter** den Pegel nach Volume Out. Die vertikalen Balken verwenden eine Skala von **+12 bis −60 dB**, orange/gelbe Segmente im normalen Bereich und rote Segmente im oberen Pegelbereich. Die Peak-Anzeige fällt mit einer Zeitkonstante von etwa 180 ms weich ab.
 
@@ -124,15 +123,15 @@ if not exist "%LOCALAPPDATA%\Programs\Common\CLAP" mkdir "%LOCALAPPDATA%\Program
 copy /y "K:\Bandido\build\Release\Bandido.clap" "%LOCALAPPDATA%\Programs\Common\CLAP\Bandido.clap"
 ```
 
-Danach REAPER neu starten und **Bandido - Vintage Auto Filter** als Audio-FX in eine Spur laden. Falls das Plug-in nicht erscheint, in den REAPER-Einstellungen den CLAP-Scan beziehungsweise Cache neu ausführen.
+Danach REAPER neu starten und **Bandido - Vintage Auto Filter 24dB 4Pole** als Audio-FX in eine Spur laden. Falls das Plug-in nicht erscheint, in den REAPER-Einstellungen den CLAP-Scan beziehungsweise Cache neu ausführen.
 
 ## Tests und Entwicklung
 
-Die Tests decken Filtermodi und Morph-Zwischenwerte, alle sieben LFO-Wellenformen einschließlich Ramp, reproduzierbarem Random und begrenztem Smooth Random, alle Richtungen, kurze und lange Tempo-Teilungen, Swing-Intervalle, Sequencer-Schrittwechsel und Wrap, Glide-Zeiten, gemeinsamen Sync, freien Speed, Seek-Reset, effektive Cutoff-/Resonance-/Morph-Modulation, unveränderte Basiswerte, Parametersicherheit, Stereo-Trennung, exaktem **Drive-0-Bypass**, dem eigenen asymmetrischen **Filter Drive** und seiner hörbaren Sättigung auch ohne Resonance, **Input-Gain-Verstärkung und -Absenkung vor dem Filter**, **Volume-Out-Verstärkung und -Absenkung hinter dem Filter**, Peak-Meter und deren Abfall, CLAP-Metadaten, Textkonvertierung, Automation-Wiederholung, Mono-/Stereo-Verarbeitung sowie aktuelle und ältere Projekt-Stände ab. Das aktuelle Projektformat ist Version 10 mit 64 Parametern; Versionen 1–9 bleiben ladbar. Der entfernte Drive-Mode-Parameter aus Version 9 wird beim Laden ignoriert.
+Die Tests decken Filtermodi und Morph-Zwischenwerte, alle sieben LFO-Wellenformen einschließlich Ramp, reproduzierbarem Random und begrenztem Smooth Random, alle Richtungen, kurze und lange Tempo-Teilungen, Swing-Intervalle, Sequencer-Schrittwechsel und Wrap, Glide-Zeiten, gemeinsamen Sync, freien Speed, Seek-Reset, effektive Cutoff-/Resonance-/Morph-Modulation, unveränderte Basiswerte, Parametersicherheit, Stereo-Trennung, exaktem **Drive-0-Bypass**, dem eigenen asymmetrischen **Filter Drive** und seiner hörbaren Sättigung auch ohne Resonance, **Input-Gain-Verstärkung und -Absenkung vor dem Filter**, **Volume-Out-Verstärkung und -Absenkung hinter dem Filter**, Peak-Meter und deren Abfall, CLAP-Metadaten, Textkonvertierung, Automation-Wiederholung, Mono-/Stereo-Verarbeitung sowie aktuelle und ältere Projekt-Stände ab. Das aktuelle Projektformat ist Version 11 mit 63 Parametern; Versionen 1–10 bleiben ladbar. Der entfernte Slope-Parameter wird beim Laden ignoriert; das Filter arbeitet immer mit **24dB 4Pole**. Der entfernte Drive-Mode-Parameter aus Version 9 wird ebenfalls ignoriert.
 
 Unter Linux ist die Oberfläche nur ein Stub; der Windows-Build enthält die echte Win32-Oberfläche. GitHub Actions prüft Builds und Tests mit MSVC unter Windows und GNU C++ unter Linux.
 
-Ein offizieller `clap-validator`-Lauf wurde nicht durchgeführt. Der neue Drive-/Gain-/Meter- und GUI-Stand ist vor der produktiven Nutzung praktisch in REAPER zu testen; die automatisierten Tests ersetzen diesen Praxis-Test nicht.
+Ein offizieller `clap-validator`-Lauf wurde nicht durchgeführt. Der neue 24dB-4Pole-/GUI-Stand ist vor der produktiven Nutzung praktisch in REAPER zu testen; die automatisierten Tests ersetzen diesen Praxis-Test nicht.
 
 ## Lizenzen
 
