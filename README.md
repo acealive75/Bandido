@@ -135,4 +135,6 @@ Ein offizieller `clap-validator`-Lauf wurde nicht durchgeführt. Der neue 24dB-4
 
 ## Lizenzen
 
-Die Lizenzhinweise für [OpenLadderFilter](https://github.com/DaanKS/OpenLadderFilter) und das [CLAP SDK](https://github.com/free-audio/clap) stehen in `THIRD_PARTY_NOTICES.md`, `OPENLADDER-LICENSE.txt` und `CLAP-LICENSE.txt`.
+Der eigene Bandido-Code einschließlich der eigens für dieses Projekt entwickelten Filter-Drive-Kennlinie steht unter der **MIT-Lizenz**. Der vollständige Text steht in `LICENSE.txt`. Andere dürfen den Code unter den MIT-Bedingungen nutzen, verändern, verbreiten und kommerziell verwenden.
+
+Die Lizenzhinweise für [OpenLadderFilter](https://github.com/DaanKS/OpenLadderFilter) und das [CLAP SDK](https://github.com/free-audio/clap) stehen weiterhin in `THIRD_PARTY_NOTICES.md`, `OPENLADDER-LICENSE.txt` und `CLAP-LICENSE.txt`. Diese Drittanbieter-Lizenzen bleiben von der eigenen Projektlizenz unberührt.
