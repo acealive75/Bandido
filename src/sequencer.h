@@ -23,6 +23,7 @@ struct SequencerSettings {
     bool enabled = false;
     double speed_hz = 0.25;
     bool tempo_sync = false;
+    double swing = 0.0;
     std::uint32_t tempo_division = 3;
     bool phase_reset = true;
     SequencerGlide glide = SequencerGlide::off;
@@ -68,9 +69,11 @@ public:
             ? settings_.steps[position_] : current_value_;
         if (settings_.glide == SequencerGlide::off)
             current_value_ = result;
-        const double frequency = settings_.tempo_sync
+        double frequency = settings_.tempo_sync
             ? tempo_division_hz(settings_.tempo_division, tempo)
             : settings_.speed_hz;
+        if (settings_.tempo_sync)
+            frequency *= swing_rate_multiplier(static_cast<std::uint64_t>(position_), settings_.swing);
         progress_ += static_cast<double>(frames) / sample_rate * frequency;
         const double whole_steps = std::floor(progress_);
         if (whole_steps > 0.0) {
@@ -108,6 +111,8 @@ private:
         result.speed_hz = std::isfinite(settings.speed_hz)
             ? std::clamp(settings.speed_hz, 0.01, 20.0) : 0.25;
         result.tempo_division = std::min(settings.tempo_division, tempo_division_count - 1);
+        result.swing = std::isfinite(settings.swing)
+            ? std::clamp(settings.swing, 0.0, 1.0) : 0.0;
         result.glide = SequencerGlide::off;
         switch (settings.glide) {
             case SequencerGlide::off:

@@ -230,6 +230,22 @@ void test_lfo_waveforms_directions_and_tempo() {
     require(!near(lfo.advance(0, 1000.0, 120.0), first_random),
         "random streams are independent");
 
+    settings.shape = LfoShape::smooth_random;
+    lfo.set_stream(42);
+    lfo.set_settings(settings);
+    lfo.reset_phase();
+    const double first_smooth = lfo.advance(0, 1000.0, 120.0);
+    require(std::abs(first_smooth) <= 0.3, "smooth random starts within thirty percent");
+    lfo.advance(980, 1000.0, 120.0);
+    lfo.advance(20, 1000.0, 120.0);
+    const double second_smooth = lfo.advance(0, 1000.0, 120.0);
+    require(std::abs(second_smooth) <= 0.3 &&
+        std::abs(second_smooth - first_smooth) <= 0.1500001,
+        "smooth random uses bounded targets and gentle glide");
+    lfo.reset_phase();
+    require(near(lfo.advance(0, 1000.0, 120.0), first_smooth),
+        "smooth random reset is reproducible");
+
     settings.shape = LfoShape::sine;
     settings.phase = 0.0;
     settings.tempo_sync = true;
@@ -253,6 +269,42 @@ void test_lfo_waveforms_directions_and_tempo() {
     settings.tempo_division = 99;
     lfo.set_settings(settings);
     require(lfo.settings().tempo_division == 10, "tempo division clamps to 16/1");
+}
+
+void test_swing_timing() {
+    Lfo lfo;
+    LfoSettings settings;
+    settings.enabled = true;
+    settings.tempo_sync = true;
+    settings.tempo_division = 2;
+    lfo.set_settings(settings);
+    lfo.reset_phase();
+    lfo.advance(250, 1000.0, 120.0);
+    require(near(lfo.phase(), 0.5), "zero swing keeps equal LFO intervals");
+
+    settings.swing = 1.0;
+    lfo.set_settings(settings);
+    lfo.reset_phase();
+    lfo.advance(250, 1000.0, 120.0);
+    require(near(lfo.phase(), 1.0 / 3.0), "swing lengthens the first LFO interval");
+    lfo.advance(500, 1000.0, 120.0);
+    lfo.advance(125, 1000.0, 120.0);
+    require(near(lfo.phase(), 0.5), "swing shortens the second LFO interval");
+
+    Sequencer sequencer;
+    SequencerSettings sequencer_settings;
+    sequencer_settings.enabled = true;
+    sequencer_settings.tempo_sync = true;
+    sequencer_settings.tempo_division = 2;
+    sequencer_settings.swing = 1.0;
+    sequencer.set_settings(sequencer_settings);
+    sequencer.reset_position();
+    sequencer.advance(250, 1000.0, 120.0);
+    require(near(sequencer.progress(), 1.0 / 3.0), "swing lengthens the first sequencer step");
+    sequencer.advance(500, 1000.0, 120.0);
+    sequencer.advance(125, 1000.0, 120.0);
+    require(sequencer.position() == 1 && near(sequencer.progress(), 0.5),
+        "swing shortens the second sequencer step");
 }
 
 void test_effective_modulation_and_seek_reset() {
@@ -433,6 +485,7 @@ int main() {
     test_settings_and_silence();
     test_response_drive_and_reset();
     test_lfo_waveforms_directions_and_tempo();
+    test_swing_timing();
     test_effective_modulation_and_seek_reset();
     test_sequencer_timing_and_modulation();
     std::cout << "All Bandido filter tests passed\n";

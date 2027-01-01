@@ -24,4 +24,12 @@ inline double tempo_division_hz(std::uint32_t division, double tempo) noexcept {
     return bpm / 60.0 / tempo_division_beats[division];
 }
 
+inline double swing_rate_multiplier(std::uint64_t interval, double swing) noexcept {
+    if (!std::isfinite(swing))
+        return 1.0;
+    swing = std::clamp(swing, 0.0, 1.0);
+    const double offset = 0.5 * swing;
+    return interval % 2 == 0 ? 1.0 / (1.0 + offset) : 1.0 / (1.0 - offset);
+}
+
 }

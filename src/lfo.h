@@ -14,7 +14,8 @@ enum class LfoShape : std::uint32_t {
     saw = 2,
     square = 3,
     reverse_saw = 4,
-    random = 5
+    random = 5,
+    smooth_random = 6
 };
 
 enum class LfoDirection : std::uint32_t {
@@ -31,6 +32,7 @@ struct LfoSettings {
     double phase = 0.0;
     LfoDirection direction = LfoDirection::positive;
     bool tempo_sync = false;
+    double swing = 0.0;
     std::uint32_t tempo_division = 3;
     bool phase_reset = true;
 };
@@ -44,10 +46,15 @@ public:
     void set_stream(std::uint32_t stream) noexcept {
         stream_id_ = stream;
         random_value_ = random_for_cycle(cycle_);
+        smooth_value_ = random_value_ * 0.3;
     }
 
     void set_settings(const LfoSettings& settings) noexcept {
+        const LfoShape previous_shape = settings_.shape;
         settings_ = sanitize(settings);
+        if (settings_.shape == LfoShape::smooth_random &&
+            previous_shape != LfoShape::smooth_random)
+            smooth_value_ = random_value_ * 0.3;
         if (!settings_.enabled)
             reset_phase();
     }
@@ -60,6 +67,7 @@ public:
         phase_ = 0.0;
         cycle_ = 0;
         random_value_ = random_for_cycle(0);
+        smooth_value_ = random_value_ * 0.3;
     }
 
     double phase() const noexcept {
@@ -70,13 +78,24 @@ public:
         if (!settings_.enabled)
             return 0.0;
         const double result = modulation();
-        const double frequency = current_frequency(tempo);
+        double frequency = current_frequency(tempo);
+        if (settings_.tempo_sync)
+            frequency *= swing_rate_multiplier(cycle_, settings_.swing);
         const double advanced = phase_ + static_cast<double>(frames) / sample_rate * frequency;
         const double cycles = std::floor(advanced);
         phase_ = advanced - cycles;
         if (cycles > 0.0) {
             cycle_ += static_cast<std::uint64_t>(cycles);
             random_value_ = random_for_cycle(cycle_);
+        }
+        if (settings_.shape == LfoShape::smooth_random) {
+            const double target = random_value_ * 0.3;
+            const double maximum_delta = static_cast<double>(frames) / sample_rate * (0.6 / 0.08);
+            const double difference = target - smooth_value_;
+            if (std::abs(difference) <= maximum_delta)
+                smooth_value_ = target;
+            else
+                smooth_value_ += std::copysign(maximum_delta, difference);
         }
         return result;
     }
@@ -91,6 +110,8 @@ private:
         result.phase = std::isfinite(settings.phase)
             ? std::clamp(settings.phase, 0.0, 1.0) : 0.0;
         result.tempo_division = std::min(settings.tempo_division, tempo_division_count - 1);
+        result.swing = std::isfinite(settings.swing)
+            ? std::clamp(settings.swing, 0.0, 1.0) : 0.0;
         result.shape = LfoShape::sine;
         switch (settings.shape) {
             case LfoShape::sine:
@@ -99,6 +120,7 @@ private:
             case LfoShape::square:
             case LfoShape::reverse_saw:
             case LfoShape::random:
+            case LfoShape::smooth_random:
                 result.shape = settings.shape;
                 break;
         }
@@ -151,6 +173,9 @@ private:
             case LfoShape::random:
                 wave = random_value_;
                 break;
+            case LfoShape::smooth_random:
+                wave = smooth_value_;
+                break;
         }
         switch (settings_.direction) {
             case LfoDirection::negative:
@@ -168,6 +193,7 @@ private:
     std::uint64_t cycle_ = 0;
     std::uint32_t stream_id_ = 0;
     double random_value_ = 0.0;
+    double smooth_value_ = 0.0;
 };
 
 }

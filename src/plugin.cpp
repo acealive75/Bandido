@@ -291,6 +291,7 @@ LfoSettings Plugin::current_lfo_settings(std::size_t index) const noexcept {
     settings.direction = static_cast<LfoDirection>(static_cast<std::uint32_t>(
         parameter_value(static_cast<ParamId>(base + 5))));
     settings.tempo_sync = parameter_value(static_cast<ParamId>(base + 6)) >= 0.5;
+    settings.swing = parameter_value(static_cast<ParamId>(60 + index));
     settings.tempo_division = static_cast<std::uint32_t>(
         parameter_value(static_cast<ParamId>(base + 7)));
     settings.phase_reset = parameter_value(static_cast<ParamId>(base + 8)) >= 0.5;
@@ -303,6 +304,7 @@ SequencerSettings Plugin::current_sequencer_settings(std::size_t index) const no
     settings.enabled = parameter_value(static_cast<ParamId>(base)) == 2.0;
     settings.speed_hz = parameter_value(static_cast<ParamId>(base + 2));
     settings.tempo_sync = parameter_value(static_cast<ParamId>(base + 6)) >= 0.5;
+    settings.swing = parameter_value(static_cast<ParamId>(60 + index));
     settings.tempo_division = static_cast<std::uint32_t>(
         parameter_value(static_cast<ParamId>(base + 7)));
     settings.phase_reset = parameter_value(static_cast<ParamId>(base + 8)) >= 0.5;

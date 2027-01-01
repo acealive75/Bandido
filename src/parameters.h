@@ -67,10 +67,13 @@ enum class ParamId : std::uint32_t {
     morph_seq_step_8 = 56,
     cutoff_seq_glide = 57,
     resonance_seq_glide = 58,
-    morph_seq_glide = 59
+    morph_seq_glide = 59,
+    cutoff_swing = 60,
+    resonance_swing = 61,
+    morph_swing = 62
 };
 
-constexpr std::uint32_t param_count = 59;
+constexpr std::uint32_t param_count = 62;
 
 constexpr int param_index(ParamId id) noexcept {
     const auto value = static_cast<std::uint32_t>(id);
@@ -110,6 +113,11 @@ constexpr int sequencer_glide_group(ParamId id) noexcept {
     return value >= 57 && value <= 59 ? static_cast<int>(value - 57) : -1;
 }
 
+constexpr int swing_group(ParamId id) noexcept {
+    const auto value = static_cast<std::uint32_t>(id);
+    return value >= 60 && value <= 62 ? static_cast<int>(value - 60) : -1;
+}
+
 constexpr bool is_stepped_param(ParamId id) noexcept {
     if (id == ParamId::slope || sequencer_glide_group(id) >= 0)
         return true;
@@ -132,7 +140,7 @@ constexpr double param_max(ParamId id) noexcept {
         return 3.0;
     switch (lfo_slot(id)) {
         case 0: return 2.0;
-        case 1: return 5.0;
+        case 1: return 6.0;
         case 2: return 20.0;
         case 5: return 2.0;
         case 7: return static_cast<double>(tempo_division_count - 1);
@@ -184,6 +192,7 @@ constexpr const char* sequencer_param_modules[3] = {"Cutoff SEQ", "Resonance SEQ
 constexpr const char* sequencer_glide_names[3] = {
     "Cutoff SEQ Glide", "Res SEQ Glide", "Morph SEQ Glide"
 };
+constexpr const char* swing_param_names[3] = {"Cutoff Swing", "Res Swing", "Morph Swing"};
 
 constexpr const char* param_name(ParamId id) noexcept {
     switch (id) {
@@ -201,7 +210,10 @@ constexpr const char* param_name(ParamId id) noexcept {
     if (seq_group >= 0)
         return sequencer_param_names[seq_group][sequencer_step(id)];
     const int glide_group = sequencer_glide_group(id);
-    return glide_group >= 0 ? sequencer_glide_names[glide_group] : "";
+    if (glide_group >= 0)
+        return sequencer_glide_names[glide_group];
+    const int swing = swing_group(id);
+    return swing >= 0 ? swing_param_names[swing] : "";
 }
 
 constexpr const char* param_module(ParamId id) noexcept {
@@ -214,6 +226,9 @@ constexpr const char* param_module(ParamId id) noexcept {
     const int glide_group = sequencer_glide_group(id);
     if (glide_group >= 0)
         return sequencer_param_modules[glide_group];
+    const int swing = swing_group(id);
+    if (swing >= 0)
+        return lfo_param_modules[swing];
     return id == ParamId::morph || id == ParamId::slope ? "Filter" : "Moog";
 }
 

@@ -36,7 +36,7 @@ Jeder der drei LFOs besitzt eine eigene Sektion und dieselben Einstellungen:
 | Einstellung | Auswahl |
 |---|---|
 | Mode | **LFO Aus**, **LFO An** oder **SEQ**; ein Klick schaltet weiter |
-| Shape | Sinus, Dreieck, Sägezahn, Rechteck, Ramp oder Random; als Name und dünne Liniengrafik |
+| Shape | Sinus, Dreieck, Sägezahn, Rechteck, Ramp, Random oder Smooth Random; als Name und dünne Liniengrafik |
 | Speed | 0,01–20 Hz, logarithmische Reglerskala |
 | Strength | 0–100 % Modulationsstärke |
 | Phase | 0–360° Start- beziehungsweise Phasenversatz |
@@ -44,9 +44,11 @@ Jeder der drei LFOs besitzt eine eigene Sektion und dieselben Einstellungen:
 | Tempo Sync | Gemeinsame Einstellung für LFO und SEQ; Teilungen 16/1, 8/1, 4/1, 3/1, 2/1, 1/1, 1/2, 1/4, 1/8, 1/16 und 1/32 |
 | Phase Reset | Bei Seek/Loop den eigenen Phasenzeiger deterministisch zurücksetzen |
 
-**Ramp** ist die fallende Gegenform zum Sägezahn. **Random** hält pro LFO-Zyklus einen neuen bipolaren Zufallswert; die drei Panels verwenden unabhängige Folgen, und ein Reset startet die jeweilige Folge reproduzierbar von vorn.
+**Ramp** ist die fallende Gegenform zum Sägezahn. **Random** hält pro LFO-Zyklus einen neuen bipolaren Zufallswert; die drei Panels verwenden unabhängige Folgen, und ein Reset startet die jeweilige Folge reproduzierbar von vorn. **Smooth Random** begrenzt die Ziele auf ±30 % um den neutralen Ausgangswert und überblendet auch einen Extremwechsel in etwa 80 ms.
 
 Bei einem 4/4-Takt stehen **2/1, 3/1, 4/1, 8/1 und 16/1** für **2, 3, 4, 8 beziehungsweise 16 Takte** (8, 12, 16, 32 oder 64 Beats). Die GUI schaltet die Teilungen von lang nach kurz um; gespeicherte Projekte behalten ihre bisherigen Teilungen.
+
+**Swing** ist bei **Sync Ein** für LFO und SEQ gemeinsam verfügbar. Die Presets lauten **Off (50:50), 55:45, 60:40, 67:33 und 75:25**. Lange und kurze Intervalle wechseln sich ab, ihre durchschnittliche Dauer bleibt gleich. **60:40** ist ein vielseitiger Hip-Hop-/Boom-Bap-Ausgangpunkt, **55:45** wirkt dezenter und **67:33 bis 75:25** deutlich stärker geshuffelt. Bei Sync Aus ist Swing wirkungslos und in der GUI gedämpft grau.
 
 Cutoff wird multiplikativ moduliert, Resonance und Filter Morph additiv. Alle effektiven Werte werden auf ihre sicheren Bereiche begrenzt. Die Basisparameter bleiben dabei unverändert und lassen sich weiter automatisieren.
 
@@ -113,11 +115,11 @@ Danach REAPER neu starten und **Bandido - Vintage Auto Filter** als Audio-FX in 
 
 ## Tests und Entwicklung
 
-Die Tests decken Filtermodi und Morph-Zwischenwerte, alle sechs LFO-Wellenformen einschließlich Ramp und reproduzierbarem Random, alle Richtungen, kurze und lange Tempo-Teilungen, Sequencer-Schrittwechsel und Wrap, Glide-Zeiten, gemeinsamen Sync, freien Speed, Seek-Reset, effektive Cutoff-/Resonance-/Morph-Modulation, unveränderte Basiswerte, Parametersicherheit, Stereo-Trennung, Drive, CLAP-Metadaten, Textkonvertierung, Automation-Wiederholung, Mono-/Stereo-Verarbeitung sowie aktuelle und ältere Projekt-Stände ab.
+Die Tests decken Filtermodi und Morph-Zwischenwerte, alle sieben LFO-Wellenformen einschließlich Ramp, reproduzierbarem Random und begrenztem Smooth Random, alle Richtungen, kurze und lange Tempo-Teilungen, Swing-Intervalle, Sequencer-Schrittwechsel und Wrap, Glide-Zeiten, gemeinsamen Sync, freien Speed, Seek-Reset, effektive Cutoff-/Resonance-/Morph-Modulation, unveränderte Basiswerte, Parametersicherheit, Stereo-Trennung, Drive, CLAP-Metadaten, Textkonvertierung, Automation-Wiederholung, Mono-/Stereo-Verarbeitung sowie aktuelle und ältere Projekt-Stände ab.
 
 Unter Linux ist die Oberfläche nur ein Stub; der Windows-Build enthält die echte Win32-Oberfläche. GitHub Actions prüft Builds und Tests mit MSVC unter Windows und GNU C++ unter Linux.
 
-Ein offizieller `clap-validator`-Lauf wurde nicht durchgeführt. Der neue SEQ- und GUI-Stand ist vor der produktiven Nutzung praktisch in REAPER zu testen; die automatisierten Tests ersetzen diesen Praxis-Test nicht.
+Ein offizieller `clap-validator`-Lauf wurde nicht durchgeführt. Der neue Smooth-Random-/Swing- und GUI-Stand ist vor der produktiven Nutzung praktisch in REAPER zu testen; die automatisierten Tests ersetzen diesen Praxis-Test nicht.
 
 ## Lizenzen
 

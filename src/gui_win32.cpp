@@ -105,7 +105,8 @@ enum class HitKind {
     lfo_slider,
     lfo_button,
     sequencer_slider,
-    sequencer_glide
+    sequencer_glide,
+    sync_swing
 };
 
 struct Hit {
@@ -255,6 +256,10 @@ private:
         return static_cast<ParamId>(57 + index);
     }
 
+    ParamId swing_param(int index) const noexcept {
+        return static_cast<ParamId>(60 + index);
+    }
+
     RectD main_track(int row) const noexcept {
         return RectD{track_x, row_y[row] + 4.0,
             track_x + track_width, row_y[row] + 4.0 + track_height};
@@ -282,8 +287,8 @@ private:
             case 0: return RectD{x + 12.0, top, x + 82.0, top + 26.0};
             case 1: return RectD{x + 90.0, top, x + 182.0, top + 26.0};
             case 5: return RectD{x + 88.0, panel_y + 158.0, x + 288.0, panel_y + 182.0};
-            case 6: return RectD{x + 12.0, panel_y + 186.0, x + 132.0, panel_y + 210.0};
-            case 7: return RectD{x + 140.0, panel_y + 186.0, x + 288.0, panel_y + 210.0};
+            case 6: return RectD{x + 12.0, panel_y + 186.0, x + 92.0, panel_y + 210.0};
+            case 7: return RectD{x + 100.0, panel_y + 186.0, x + 188.0, panel_y + 210.0};
             default: return RectD{x + 190.0, top, x + 288.0, top + 26.0};
         }
     }
@@ -297,6 +302,11 @@ private:
     RectD sequencer_glide_button(int index) const noexcept {
         const double x = panel_x[index];
         return RectD{x + 104.0, panel_y + 214.0, x + 202.0, panel_y + 232.0};
+    }
+
+    RectD sync_swing_button(int index) const noexcept {
+        const double x = panel_x[index];
+        return RectD{x + 196.0, panel_y + 186.0, x + 288.0, panel_y + 210.0};
     }
 
     Hit hit_test(POINT client_point) const noexcept {
@@ -326,6 +336,8 @@ private:
                     panel_x[index] + 292.0, y + 26.0}))
                     return Hit{HitKind::lfo_slider, index, slot, lfo_param(index, slot)};
             }
+            if (inside(point, sync_swing_button(index)))
+                return Hit{HitKind::sync_swing, index, -1, swing_param(index)};
             if (inside(point, sequencer_glide_button(index)))
                 return Hit{HitKind::sequencer_glide, index, -1, sequencer_glide_param(index)};
             for (int step = 0; step < 8; ++step) {
@@ -446,7 +458,7 @@ private:
 
     void activate_button(const Hit& hit, int direction = 1) noexcept {
         if (hit.kind != HitKind::slope && hit.kind != HitKind::lfo_button &&
-            hit.kind != HitKind::sequencer_glide)
+            hit.kind != HitKind::sequencer_glide && hit.kind != HitKind::sync_swing)
             return;
         double value = hit.kind == HitKind::slope ? hit.index :
             delegate_.parameter_value(hit.id);
@@ -480,6 +492,19 @@ private:
             if (stepped < 0)
                 stepped += count;
             value = stepped;
+        } else if (hit.kind == HitKind::sync_swing) {
+            constexpr double presets[5] = {0.0, 0.2, 0.4, 0.68, 1.0};
+            int position = 0;
+            double best_distance = std::abs(value - presets[0]);
+            for (int index = 1; index < 5; ++index) {
+                const double distance = std::abs(value - presets[index]);
+                if (distance < best_distance) {
+                    best_distance = distance;
+                    position = index;
+                }
+            }
+            const int next = (position + direction + 5) % 5;
+            value = presets[next];
         }
         delegate_.begin_parameter_gesture(hit.id);
         delegate_.set_parameter_from_gui(hit.id, coerce_param(hit.id, value));
@@ -640,7 +665,7 @@ private:
         draw_button(dc, layout, lfo_button(index, 0), modes[mode], mode != 0,
             same_hit(hover, HitKind::lfo_button, index, 0), 10, off);
         const int shape = std::clamp(static_cast<int>(std::lround(
-            delegate_.parameter_value(lfo_param(index, 1)))), 0, 5);
+            delegate_.parameter_value(lfo_param(index, 1)))), 0, 6);
         draw_waveform_button(dc, layout, lfo_button(index, 1), shape,
             same_hit(hover, HitKind::lfo_button, index, 1), muted_slot(1));
         for (int slot = 2; slot <= 4; ++slot) {
@@ -666,6 +691,16 @@ private:
             delegate_.parameter_value(lfo_param(index, 7)))), 0, division_count - 1);
         draw_button(dc, layout, lfo_button(index, 7), divisions[division], sync,
             same_hit(hover, HitKind::lfo_button, index, 7), 10, muted_slot(7));
+        const double swing = std::clamp(delegate_.parameter_value(swing_param(index)), 0.0, 1.0);
+        wchar_t swing_text[24]{};
+        if (swing <= 0.0) {
+            std::swprintf(swing_text, 24, L"Swing Off");
+        } else {
+            const int long_percent = static_cast<int>(std::lround(50.0 + 25.0 * swing));
+            std::swprintf(swing_text, 24, L"%d:%d", long_percent, 100 - long_percent);
+        }
+        draw_button(dc, layout, sync_swing_button(index), swing_text, swing > 0.0,
+            same_hit(hover, HitKind::sync_swing, index, -1), 8, off || !sync);
         const bool reset = delegate_.parameter_value(lfo_param(index, 8)) >= 0.5;
         draw_button(dc, layout, lfo_button(index, 8), L"Phase Reset", reset,
             same_hit(hover, HitKind::lfo_button, index, 8), 10, muted_slot(8));
@@ -674,7 +709,9 @@ private:
 
     void draw_waveform_button(HDC dc, const Layout& layout, const RectD& bounds,
         int shape, bool hover, bool muted) noexcept {
-        const wchar_t* names[6] = {L"Sinus", L"Dreieck", L"Säge", L"Rechteck", L"Ramp", L"Random"};
+        const wchar_t* names[7] = {
+            L"Sinus", L"Dreieck", L"Säge", L"Rechteck", L"Ramp", L"Random", L"Smooth Random"
+        };
         RECT rect = layout.rect(bounds);
         fill_rect(dc, rect, muted ? (hover ? RGB(45, 45, 50) : RGB(30, 30, 34)) :
             (hover ? RGB(72, 48, 25) : RGB(38, 38, 44)));
@@ -711,6 +748,16 @@ private:
                 else
                     LineTo(dc, x0, y);
                 LineTo(dc, x1, y);
+            }
+        } else if (shape == 6) {
+            const double values[8] = {0.0, 0.18, -0.12, 0.25, -0.2, 0.1, -0.05, 0.0};
+            for (int index = 0; index < 8; ++index) {
+                const int x = left + static_cast<int>(std::lround((right - left) * index / 7.0));
+                const int y = static_cast<int>(std::lround(middle - values[index] * amplitude));
+                if (index == 0)
+                    MoveToEx(dc, x, y, nullptr);
+                else
+                    LineTo(dc, x, y);
             }
         } else {
             for (int index = 0; index <= 48; ++index) {
