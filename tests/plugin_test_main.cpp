@@ -233,7 +233,7 @@ void test_factory_and_parameters() {
     const clap_plugin* plugin = factory->create_plugin(factory, &host, descriptor->id);
     require(plugin != nullptr && plugin->init(plugin), "create and init");
     const auto* params = params_for(plugin);
-    require(params != nullptr && params->count(plugin) == 56 && param_count == 56,
+    require(params != nullptr && params->count(plugin) == 59 && param_count == 59,
         "parameter count");
     clap_param_info info{};
     require(params->get_info(plugin, 0, &info) && info.id == 1 && info.min_value == 20.0 &&
@@ -247,6 +247,9 @@ void test_factory_and_parameters() {
         std::string(info.module) == "Morph LFO/SEQ" && info.default_value == 0.0 &&
         info.max_value == 2.0 && (info.flags & CLAP_PARAM_IS_STEPPED) != 0,
         "morph LFO mode info");
+    require(params->get_info(plugin, 24, &info) && info.id == 25 &&
+        info.max_value == 5.0 && (info.flags & CLAP_PARAM_IS_STEPPED) != 0,
+        "six waveform shapes are available");
     require(params->get_info(plugin, 30, &info) && info.id == 31 &&
         info.min_value == 0.0 && info.max_value == 10.0 && info.default_value == 3.0 &&
         (info.flags & CLAP_PARAM_IS_STEPPED) != 0, "morph LFO division info");
@@ -261,6 +264,13 @@ void test_factory_and_parameters() {
     require(params->get_info(plugin, 55, &info) && info.id == 56 &&
         std::string(info.name) == "Morph SEQ Step 8" &&
         std::string(info.module) == "Morph SEQ", "morph sequencer step info");
+    require(params->get_info(plugin, 56, &info) && info.id == 57 &&
+        std::string(info.name) == "Cutoff SEQ Glide" &&
+        std::string(info.module) == "Cutoff SEQ" && info.max_value == 3.0 &&
+        info.default_value == 0.0 && (info.flags & CLAP_PARAM_IS_STEPPED) != 0,
+        "cutoff sequencer glide info");
+    require(params->get_info(plugin, 58, &info) && info.id == 59 &&
+        std::string(info.name) == "Morph SEQ Glide", "morph sequencer glide info");
     for (std::uint32_t index = 0; index < param_count; ++index) {
         require(params->get_info(plugin, index, &info) && info.id == index + 1 &&
             info.name[0] != '\0' && info.module[0] != '\0' &&
@@ -283,8 +293,20 @@ void test_factory_and_parameters() {
         std::string(text) == "Ein", "morph LFO toggle text");
     require(params->value_to_text(plugin, 24, 2.0, text, sizeof(text)) &&
         std::string(text) == "SEQ", "morph sequencer mode text");
+    require(params->value_to_text(plugin, 57, 0.0, text, sizeof(text)) &&
+        std::string(text) == "Off", "glide off text");
+    require(params->value_to_text(plugin, 57, 1.0, text, sizeof(text)) &&
+        std::string(text) == "Slow", "glide slow text");
+    require(params->value_to_text(plugin, 57, 2.0, text, sizeof(text)) &&
+        std::string(text) == "Med", "glide med text");
+    require(params->value_to_text(plugin, 57, 3.0, text, sizeof(text)) &&
+        std::string(text) == "Fast", "glide fast text");
     require(params->value_to_text(plugin, 25, 3.0, text, sizeof(text)) &&
         std::string(text) == "Square", "morph LFO shape text");
+    require(params->value_to_text(plugin, 25, 4.0, text, sizeof(text)) &&
+        std::string(text) == "Ramp", "ramp shape text");
+    require(params->value_to_text(plugin, 25, 5.0, text, sizeof(text)) &&
+        std::string(text) == "Random", "random shape text");
     require(params->value_to_text(plugin, 26, 0.5, text, sizeof(text)) &&
         std::string(text) == "0.500 Hz", "morph LFO speed text");
     require(params->value_to_text(plugin, 28, 0.25, text, sizeof(text)) &&
@@ -314,8 +336,14 @@ void test_factory_and_parameters() {
         "morph LFO toggle parse");
     require(params->text_to_value(plugin, 24, "SEQ", &value) && near(value, 2.0),
         "morph sequencer mode parse");
+    require(params->text_to_value(plugin, 57, "Fast", &value) && near(value, 3.0),
+        "glide fast parse");
     require(params->text_to_value(plugin, 25, "Square", &value) && near(value, 3.0),
         "morph LFO shape parse");
+    require(params->text_to_value(plugin, 25, "Ramp", &value) && near(value, 4.0),
+        "ramp shape parse");
+    require(params->text_to_value(plugin, 25, "Random", &value) && near(value, 5.0),
+        "random shape parse");
     require(params->text_to_value(plugin, 29, "Centered", &value) && near(value, 1.0),
         "morph LFO direction parse");
     require(params->text_to_value(plugin, 31, "1/16", &value) && near(value, 4.0),
@@ -363,13 +391,14 @@ void test_state_roundtrip() {
     for (std::uint32_t step = 0; step < 8; ++step) {
         source.set_parameter_from_gui(static_cast<ParamId>(33 + step), step / 7.0);
     }
+    source.set_parameter_from_gui(ParamId::cutoff_seq_glide, 3.0);
     const clap_plugin* interface = source.plugin_interface();
     const auto* state = state_for(interface);
     require(state != nullptr, "state extension");
     MemoryStream saved;
     saved.max_chunk = 3;
     auto output = saved.output();
-    require(state->save(interface, &output) && saved.data.size() == 456, "state partial writes");
+    require(state->save(interface, &output) && saved.data.size() == 480, "state partial writes");
 
     Plugin restored(&host);
     require(restored.init(), "state restored init");
@@ -394,8 +423,9 @@ void test_state_roundtrip() {
         near(restored.parameter_value(ParamId::morph_lfo_division), 10.0) &&
         near(restored.parameter_value(ParamId::morph_lfo_phase_reset), 0.0),
         "morph LFO state restored");
-    require(near(restored.parameter_value(ParamId::cutoff_lfo_enabled), 2.0),
-        "sequencer mode restored");
+    require(near(restored.parameter_value(ParamId::cutoff_lfo_enabled), 2.0) &&
+        near(restored.parameter_value(ParamId::cutoff_seq_glide), 3.0),
+        "sequencer mode and glide restored");
     for (std::uint32_t step = 0; step < 8; ++step) {
         require(near(restored.parameter_value(static_cast<ParamId>(33 + step)), step / 7.0),
             "sequencer steps restored");
@@ -412,8 +442,9 @@ void test_state_roundtrip() {
 
 void test_state_backward_compatibility() {
     const std::vector<double> base_values{2345.0, 0.66, 0.33, 0.0, 1.25};
-    for (const std::uint32_t version : {1u, 2u, 3u}) {
-        const std::size_t value_count = version == 1 ? 5 : version == 2 ? 23 : 32;
+    for (const std::uint32_t version : {1u, 2u, 3u, 4u}) {
+        const std::size_t value_count = version == 1 ? 5 : version == 2 ? 23 :
+            version == 3 ? 32 : 56;
         std::vector<double> values(value_count, 0.0);
         for (std::size_t index = 0; index < value_count; ++index) {
             values[index] = index < base_values.size() ? base_values[index] :

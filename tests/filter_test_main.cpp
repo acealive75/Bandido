@@ -203,6 +203,33 @@ void test_lfo_waveforms_directions_and_tempo() {
     lfo.reset_phase();
     require(near(lfo.advance(0, 1000.0, 120.0), 1.0), "square second half is positive");
 
+    settings.shape = LfoShape::reverse_saw;
+    settings.phase = 0.25;
+    lfo.set_settings(settings);
+    lfo.reset_phase();
+    require(near(lfo.advance(0, 1000.0, 120.0), 0.5), "ramp falls from positive to negative");
+
+    settings.shape = LfoShape::random;
+    settings.phase = 0.0;
+    lfo.set_stream(42);
+    lfo.set_settings(settings);
+    lfo.reset_phase();
+    const double first_random = lfo.advance(0, 1000.0, 120.0);
+    require(first_random >= -1.0 && first_random <= 1.0, "random stays in bipolar range");
+    lfo.advance(1000, 1000.0, 120.0);
+    const double second_random = lfo.advance(0, 1000.0, 120.0);
+    require(!near(first_random, second_random), "random changes between cycles");
+    lfo.reset_phase();
+    require(near(lfo.advance(0, 1000.0, 120.0), first_random),
+        "random reset reproduces the first value");
+    lfo.advance(1000, 1000.0, 120.0);
+    require(near(lfo.advance(0, 1000.0, 120.0), second_random),
+        "random reset reproduces the sequence");
+    lfo.set_stream(43);
+    lfo.reset_phase();
+    require(!near(lfo.advance(0, 1000.0, 120.0), first_random),
+        "random streams are independent");
+
     settings.shape = LfoShape::sine;
     settings.phase = 0.0;
     settings.tempo_sync = true;
@@ -326,6 +353,35 @@ void test_sequencer_timing_and_modulation() {
     settings.tempo_division = 99;
     sequencer.set_settings(settings);
     require(sequencer.settings().tempo_division == 10, "sequencer division clamps to 16/1");
+
+    settings.tempo_sync = false;
+    settings.speed_hz = 1.0;
+    settings.steps.fill(0.0);
+    settings.steps[1] = 1.0;
+    const SequencerGlide glide_modes[3] = {
+        SequencerGlide::slow, SequencerGlide::med, SequencerGlide::fast
+    };
+    const double glide_expected[3] = {0.05, 0.1, 0.25};
+    for (std::size_t index = 0; index < 3; ++index) {
+        settings.glide = glide_modes[index];
+        sequencer.set_settings(settings);
+        sequencer.reset_position();
+        sequencer.advance(980, 1000.0, 120.0);
+        sequencer.advance(20, 1000.0, 120.0);
+        require(sequencer.position() == 1 &&
+            near(sequencer.advance(0, 1000.0, 120.0), glide_expected[index]),
+            "glide uses 400, 200 or 80 ms full-scale transitions");
+    }
+    settings.glide = SequencerGlide::off;
+    sequencer.set_settings(settings);
+    sequencer.reset_position();
+    sequencer.advance(1000, 1000.0, 120.0);
+    require(near(sequencer.advance(0, 1000.0, 120.0), 1.0),
+        "glide off changes steps immediately");
+    settings.glide = static_cast<SequencerGlide>(99);
+    sequencer.set_settings(settings);
+    require(sequencer.settings().glide == SequencerGlide::off,
+        "invalid glide mode falls back to off");
 
     FilterEngine engine;
     engine.prepare(1000.0);

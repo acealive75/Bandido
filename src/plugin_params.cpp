@@ -11,11 +11,12 @@
 namespace bandido {
 namespace {
 
-constexpr std::uint32_t state_version = 4;
+constexpr std::uint32_t state_version = 5;
 constexpr std::size_t state_header_v1_size = 48;
 constexpr std::size_t state_header_v2_size = 192;
 constexpr std::size_t state_header_v3_size = 264;
-constexpr std::size_t state_header_size = 456;
+constexpr std::size_t state_header_v4_size = 456;
+constexpr std::size_t state_header_size = 480;
 
 bool parse_number(const char* text, double& value, const char*& end) noexcept {
     char* parsed_end = nullptr;
@@ -48,6 +49,10 @@ bool is_mode_param(ParamId id) noexcept {
     return lfo_slot(id) == 0;
 }
 
+bool is_glide_param(ParamId id) noexcept {
+    return sequencer_glide_group(id) >= 0;
+}
+
 bool is_toggle_param(ParamId id) noexcept {
     const int slot = lfo_slot(id);
     return slot == 6 || slot == 8;
@@ -66,8 +71,10 @@ bool is_division_param(ParamId id) noexcept {
 }
 
 const char* shape_name(std::uint32_t shape) noexcept {
-    constexpr const char* names[] = {"Sine", "Triangle", "Saw", "Square"};
-    return names[std::min(shape, 3u)];
+    constexpr const char* names[] = {
+        "Sine", "Triangle", "Saw", "Square", "Ramp", "Random"
+    };
+    return names[std::min(shape, 5u)];
 }
 
 const char* direction_name(std::uint32_t direction) noexcept {
@@ -77,6 +84,11 @@ const char* direction_name(std::uint32_t direction) noexcept {
 
 const char* division_name(std::uint32_t division) noexcept {
     return tempo_division_names[std::min(division, tempo_division_count - 1)];
+}
+
+const char* glide_name(std::uint32_t glide) noexcept {
+    constexpr const char* names[] = {"Off", "Slow", "Med", "Fast"};
+    return names[std::min(glide, 3u)];
 }
 
 }
@@ -124,6 +136,10 @@ bool Plugin::params_value_to_text_entry(const clap_plugin* plugin, clap_id id, d
             std::snprintf(out, capacity, "%.2f kHz", value / 1000.0);
         else
             std::snprintf(out, capacity, "%.0f Hz", value);
+        return true;
+    }
+    if (is_glide_param(param)) {
+        internal::copy_text(out, capacity, glide_name(static_cast<std::uint32_t>(value)));
         return true;
     }
     if (is_mode_param(param)) {
@@ -228,6 +244,14 @@ bool Plugin::params_text_to_value_entry(const clap_plugin* plugin, clap_id id,
         }
     }
 
+    if (is_glide_param(param)) {
+        for (std::uint32_t index = 0; index < 4; ++index) {
+            if (internal::text_equals(text, glide_name(index))) {
+                *value = static_cast<double>(index);
+                return true;
+            }
+        }
+    }
     if (is_mode_param(param)) {
         if (internal::text_equals(text, "SEQ")) {
             *value = 2.0;
@@ -254,7 +278,7 @@ bool Plugin::params_text_to_value_entry(const clap_plugin* plugin, clap_id id,
         }
     }
     if (is_shape_param(param)) {
-        for (std::uint32_t index = 0; index < 4; ++index) {
+        for (std::uint32_t index = 0; index < 6; ++index) {
             if (internal::text_equals(text, shape_name(index))) {
                 *value = static_cast<double>(index);
                 return true;
@@ -405,6 +429,9 @@ bool Plugin::state_load_entry(const clap_plugin* plugin, const clap_istream* str
         } else if (version == 3) {
             header_size = state_header_v3_size;
             value_count = 32;
+        } else if (version == 4) {
+            header_size = state_header_v4_size;
+            value_count = 56;
         } else if (version == state_version) {
             header_size = state_header_size;
             value_count = param_count;

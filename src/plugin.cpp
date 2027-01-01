@@ -306,6 +306,8 @@ SequencerSettings Plugin::current_sequencer_settings(std::size_t index) const no
     settings.tempo_division = static_cast<std::uint32_t>(
         parameter_value(static_cast<ParamId>(base + 7)));
     settings.phase_reset = parameter_value(static_cast<ParamId>(base + 8)) >= 0.5;
+    settings.glide = static_cast<SequencerGlide>(static_cast<std::uint32_t>(
+        parameter_value(static_cast<ParamId>(57 + index))));
     const std::uint32_t first_step = 33 + static_cast<std::uint32_t>(index * 8);
     for (std::size_t step = 0; step < sequencer_step_count; ++step) {
         settings.steps[step] = parameter_value(static_cast<ParamId>(first_step + step));

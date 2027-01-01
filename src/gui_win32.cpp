@@ -104,7 +104,8 @@ enum class HitKind {
     slope,
     lfo_slider,
     lfo_button,
-    sequencer_slider
+    sequencer_slider,
+    sequencer_glide
 };
 
 struct Hit {
@@ -250,6 +251,10 @@ private:
         return static_cast<ParamId>(33 + index * 8 + step);
     }
 
+    ParamId sequencer_glide_param(int index) const noexcept {
+        return static_cast<ParamId>(57 + index);
+    }
+
     RectD main_track(int row) const noexcept {
         return RectD{track_x, row_y[row] + 4.0,
             track_x + track_width, row_y[row] + 4.0 + track_height};
@@ -289,6 +294,11 @@ private:
             sequencer_track_y + sequencer_track_height};
     }
 
+    RectD sequencer_glide_button(int index) const noexcept {
+        const double x = panel_x[index];
+        return RectD{x + 104.0, panel_y + 214.0, x + 202.0, panel_y + 232.0};
+    }
+
     Hit hit_test(POINT client_point) const noexcept {
         if (hwnd_ == nullptr)
             return {};
@@ -316,9 +326,11 @@ private:
                     panel_x[index] + 292.0, y + 26.0}))
                     return Hit{HitKind::lfo_slider, index, slot, lfo_param(index, slot)};
             }
+            if (inside(point, sequencer_glide_button(index)))
+                return Hit{HitKind::sequencer_glide, index, -1, sequencer_glide_param(index)};
             for (int step = 0; step < 8; ++step) {
                 const RectD track = sequencer_track(index, step);
-                if (inside(point, RectD{track.left - 2.0, track.top - 4.0,
+                if (inside(point, RectD{track.left - 2.0, track.top - 2.0,
                     track.right + 2.0, track.bottom + 16.0}))
                     return Hit{HitKind::sequencer_slider, index, step,
                         sequencer_param(index, step)};
@@ -433,7 +445,8 @@ private:
     }
 
     void activate_button(const Hit& hit, int direction = 1) noexcept {
-        if (hit.kind != HitKind::slope && hit.kind != HitKind::lfo_button)
+        if (hit.kind != HitKind::slope && hit.kind != HitKind::lfo_button &&
+            hit.kind != HitKind::sequencer_glide)
             return;
         double value = hit.kind == HitKind::slope ? hit.index :
             delegate_.parameter_value(hit.id);
@@ -460,6 +473,13 @@ private:
                     stepped += count;
                 value = stepped;
             }
+        } else if (hit.kind == HitKind::sequencer_glide) {
+            const int count = static_cast<int>(param_max(hit.id)) + 1;
+            int stepped = static_cast<int>(std::lround(value)) + direction;
+            stepped %= count;
+            if (stepped < 0)
+                stepped += count;
+            value = stepped;
         }
         delegate_.begin_parameter_gesture(hit.id);
         delegate_.set_parameter_from_gui(hit.id, coerce_param(hit.id, value));
@@ -619,11 +639,10 @@ private:
         const wchar_t* modes[3] = {L"LFO Aus", L"LFO An", L"SEQ"};
         draw_button(dc, layout, lfo_button(index, 0), modes[mode], mode != 0,
             same_hit(hover, HitKind::lfo_button, index, 0), 10, off);
-        const wchar_t* shapes[4] = {L"Sinus", L"Dreieck", L"Säge", L"Rechteck"};
         const int shape = std::clamp(static_cast<int>(std::lround(
-            delegate_.parameter_value(lfo_param(index, 1)))), 0, 3);
-        draw_button(dc, layout, lfo_button(index, 1), shapes[shape], false,
-            same_hit(hover, HitKind::lfo_button, index, 1), 10, muted_slot(1));
+            delegate_.parameter_value(lfo_param(index, 1)))), 0, 5);
+        draw_waveform_button(dc, layout, lfo_button(index, 1), shape,
+            same_hit(hover, HitKind::lfo_button, index, 1), muted_slot(1));
         for (int slot = 2; slot <= 4; ++slot) {
             draw_lfo_slider(dc, layout, index, slot, hover, muted_slot(slot), seq);
         }
@@ -651,6 +670,74 @@ private:
         draw_button(dc, layout, lfo_button(index, 8), L"Phase Reset", reset,
             same_hit(hover, HitKind::lfo_button, index, 8), 10, muted_slot(8));
         draw_sequencer(dc, layout, index, hover, seq);
+    }
+
+    void draw_waveform_button(HDC dc, const Layout& layout, const RectD& bounds,
+        int shape, bool hover, bool muted) noexcept {
+        const wchar_t* names[6] = {L"Sinus", L"Dreieck", L"Säge", L"Rechteck", L"Ramp", L"Random"};
+        RECT rect = layout.rect(bounds);
+        fill_rect(dc, rect, muted ? (hover ? RGB(45, 45, 50) : RGB(30, 30, 34)) :
+            (hover ? RGB(72, 48, 25) : RGB(38, 38, 44)));
+        frame_rect(dc, rect, hover ? (muted ? RGB(110, 110, 118) : RGB(255, 183, 77)) :
+            (muted ? RGB(65, 65, 72) : RGB(70, 70, 78)), layout.length(1));
+        draw_text(dc, layout, names[shape],
+            layout.rect(bounds.left + 2.0, bounds.top, bounds.right - 2.0, bounds.top + 10.0),
+            8, muted ? RGB(135, 135, 145) : RGB(255, 183, 77), false, DT_CENTER);
+        HPEN pen = CreatePen(PS_SOLID, 1, muted ? RGB(135, 135, 145) : RGB(255, 183, 77));
+        HGDIOBJ old_pen = SelectObject(dc, pen);
+        const int left = rect.left + 5;
+        const int right = rect.right - 5;
+        const int top = rect.top + layout.length(11);
+        const int bottom = rect.bottom - layout.length(3);
+        const double middle = (top + bottom) * 0.5;
+        const double amplitude = (bottom - top) * 0.5;
+        if (shape == 3) {
+            const int middle_x = (left + right) / 2;
+            const POINT points[5] = {
+                {left, bottom}, {middle_x, bottom}, {middle_x, top},
+                {right, top}, {right, bottom}
+            };
+            MoveToEx(dc, points[0].x, points[0].y, nullptr);
+            for (int index = 1; index < 5; ++index)
+                LineTo(dc, points[index].x, points[index].y);
+        } else if (shape == 5) {
+            const double values[8] = {-0.65, 0.35, -0.1, 0.8, -0.85, 0.15, 0.55, -0.35};
+            for (int index = 0; index < 8; ++index) {
+                const int x0 = left + static_cast<int>(std::lround((right - left) * index / 8.0));
+                const int x1 = left + static_cast<int>(std::lround((right - left) * (index + 1) / 8.0));
+                const int y = static_cast<int>(std::lround(middle - values[index] * amplitude));
+                if (index == 0)
+                    MoveToEx(dc, x0, y, nullptr);
+                else
+                    LineTo(dc, x0, y);
+                LineTo(dc, x1, y);
+            }
+        } else {
+            for (int index = 0; index <= 48; ++index) {
+                const double position = static_cast<double>(index) / 48.0;
+                double wave = 0.0;
+                if (shape == 0)
+                    wave = std::sin(position * 6.28318530717958647692);
+                else if (shape == 1)
+                    wave = position < 0.5 ? 4.0 * position - 1.0 : 3.0 - 4.0 * position;
+                else if (shape == 2)
+                    wave = 2.0 * position - 1.0;
+                else
+                    wave = 1.0 - 2.0 * position;
+                const int x = left + static_cast<int>(std::lround((right - left) * position));
+                const int y = static_cast<int>(std::lround(middle - wave * amplitude));
+                if (index == 0)
+                    MoveToEx(dc, x, y, nullptr);
+                else
+                    LineTo(dc, x, y);
+            }
+            if (shape == 2)
+                LineTo(dc, right, bottom);
+            else if (shape == 4)
+                LineTo(dc, right, top);
+        }
+        SelectObject(dc, old_pen);
+        DeleteObject(pen);
     }
 
     void draw_lfo_slider(HDC dc, const Layout& layout, int index, int slot,
@@ -689,8 +776,13 @@ private:
         const double x = panel_x[index];
         const bool muted = !active;
         draw_text(dc, layout, L"8-STEP SEQ",
-            layout.rect(x + 12, panel_y + 216, x + 180, panel_y + 230),
-            9, muted ? RGB(135, 135, 145) : RGB(255, 183, 77), !muted, DT_LEFT);
+            layout.rect(x + 12, panel_y + 214, x + 96, panel_y + 232),
+            8, muted ? RGB(135, 135, 145) : RGB(255, 183, 77), !muted, DT_LEFT);
+        const int glide = std::clamp(static_cast<int>(std::lround(
+            delegate_.parameter_value(sequencer_glide_param(index)))), 0, 3);
+        const wchar_t* glide_labels[4] = {L"Glide Off", L"Glide Slow", L"Glide Med", L"Glide Fast"};
+        draw_button(dc, layout, sequencer_glide_button(index), glide_labels[glide], glide != 0,
+            same_hit(hover, HitKind::sequencer_glide, index, -1), 8, muted);
         const int current = delegate_.sequencer_position(index);
         if (active && current >= 0) {
             wchar_t position_text[24]{};

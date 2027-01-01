@@ -36,13 +36,15 @@ Jeder der drei LFOs besitzt eine eigene Sektion und dieselben Einstellungen:
 | Einstellung | Auswahl |
 |---|---|
 | Mode | **LFO Aus**, **LFO An** oder **SEQ**; ein Klick schaltet weiter |
-| Shape | Sinus, Dreieck, Sägezahn oder Rechteck |
+| Shape | Sinus, Dreieck, Sägezahn, Rechteck, Ramp oder Random; als Name und dünne Liniengrafik |
 | Speed | 0,01–20 Hz, logarithmische Reglerskala |
 | Strength | 0–100 % Modulationsstärke |
 | Phase | 0–360° Start- beziehungsweise Phasenversatz |
 | Direction | Negativ, Zentriert oder Positiv |
 | Tempo Sync | Gemeinsame Einstellung für LFO und SEQ; Teilungen 16/1, 8/1, 4/1, 3/1, 2/1, 1/1, 1/2, 1/4, 1/8, 1/16 und 1/32 |
 | Phase Reset | Bei Seek/Loop den eigenen Phasenzeiger deterministisch zurücksetzen |
+
+**Ramp** ist die fallende Gegenform zum Sägezahn. **Random** hält pro LFO-Zyklus einen neuen bipolaren Zufallswert; die drei Panels verwenden unabhängige Folgen, und ein Reset startet die jeweilige Folge reproduzierbar von vorn.
 
 Bei einem 4/4-Takt stehen **2/1, 3/1, 4/1, 8/1 und 16/1** für **2, 3, 4, 8 beziehungsweise 16 Takte** (8, 12, 16, 32 oder 64 Beats). Die GUI schaltet die Teilungen von lang nach kurz um; gespeicherte Projekte behalten ihre bisherigen Teilungen.
 
@@ -57,6 +59,7 @@ Jedes der drei Panels besitzt im Modus **SEQ** einen eigenen Sequencer mit acht 
 - **Sync Ein:** Die gemeinsame Division legt die Dauer eines Schritts fest. Dieselbe Sync-Einstellung gilt auch für den LFO-Modus.
 - **Sync Aus:** Der gemeinsame Speed-Regler wird zu **Rate** und bestimmt die Schritte pro Sekunde.
 - **Modulation:** Ein Step auf 0 % entspricht dem Basiswert. Höhere Werte erhöhen Cutoff um bis zu vier Oktaven, Resonance um bis zu 100 Prozentpunkte und Filter Morph um bis zu zwei Morph-Einheiten. Alle Ergebnisse werden sicher begrenzt.
+- **Glide:** Eine Einstellung pro Panel gilt für alle acht Steps und steht in der Zeile neben „8-STEP SEQ“. **Off** schaltet hart, **Slow** überblendet einen vollen Sprung in 400 ms, **Med** in 200 ms und **Fast** in 80 ms.
 - **Phase Reset:** Bei aktiviertem Reset springen LFO und Sequencer bei Seek/Loop gemeinsam an ihren Start; im SEQ-Modus ist das Schritt 1.
 - **Darstellung:** Bei **LFO Aus** sind alle Panel-Texte gedämpft grau. Bei **SEQ** werden nicht benötigte LFO-Einstellungen grau; die gerade verwendeten Timing-Regler und die Steps bleiben farbig.
 
@@ -110,7 +113,7 @@ Danach REAPER neu starten und **Bandido - Vintage Auto Filter** als Audio-FX in 
 
 ## Tests und Entwicklung
 
-Die Tests decken Filtermodi und Morph-Zwischenwerte, alle LFO-Wellenformen und Richtungen, kurze und lange Tempo-Teilungen, Sequencer-Schrittwechsel und Wrap, gemeinsamen Sync, freien Speed, Seek-Reset, effektive Cutoff-/Resonance-/Morph-Modulation, unveränderte Basiswerte, Parametersicherheit, Stereo-Trennung, Drive, CLAP-Metadaten, Textkonvertierung, Automation-Wiederholung, Mono-/Stereo-Verarbeitung sowie aktuelle und ältere Projekt-Stände ab.
+Die Tests decken Filtermodi und Morph-Zwischenwerte, alle sechs LFO-Wellenformen einschließlich Ramp und reproduzierbarem Random, alle Richtungen, kurze und lange Tempo-Teilungen, Sequencer-Schrittwechsel und Wrap, Glide-Zeiten, gemeinsamen Sync, freien Speed, Seek-Reset, effektive Cutoff-/Resonance-/Morph-Modulation, unveränderte Basiswerte, Parametersicherheit, Stereo-Trennung, Drive, CLAP-Metadaten, Textkonvertierung, Automation-Wiederholung, Mono-/Stereo-Verarbeitung sowie aktuelle und ältere Projekt-Stände ab.
 
 Unter Linux ist die Oberfläche nur ein Stub; der Windows-Build enthält die echte Win32-Oberfläche. GitHub Actions prüft Builds und Tests mit MSVC unter Windows und GNU C++ unter Linux.
 

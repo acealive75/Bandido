@@ -22,6 +22,12 @@ struct FilterSettings {
 
 class FilterEngine {
 public:
+    FilterEngine() noexcept {
+        lfos_[0].set_stream(1);
+        lfos_[1].set_stream(2);
+        lfos_[2].set_stream(3);
+    }
+
     void prepare(double sample_rate) noexcept {
         sample_rate_ = std::clamp(std::isfinite(sample_rate) ? sample_rate : 48000.0,
             1.0, 384000.0);

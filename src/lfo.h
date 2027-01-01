@@ -12,7 +12,9 @@ enum class LfoShape : std::uint32_t {
     sine = 0,
     triangle = 1,
     saw = 2,
-    square = 3
+    square = 3,
+    reverse_saw = 4,
+    random = 5
 };
 
 enum class LfoDirection : std::uint32_t {
@@ -35,10 +37,19 @@ struct LfoSettings {
 
 class Lfo {
 public:
+    Lfo() noexcept {
+        random_value_ = random_for_cycle(0);
+    }
+
+    void set_stream(std::uint32_t stream) noexcept {
+        stream_id_ = stream;
+        random_value_ = random_for_cycle(cycle_);
+    }
+
     void set_settings(const LfoSettings& settings) noexcept {
         settings_ = sanitize(settings);
         if (!settings_.enabled)
-            phase_ = 0.0;
+            reset_phase();
     }
 
     const LfoSettings& settings() const noexcept {
@@ -47,6 +58,8 @@ public:
 
     void reset_phase() noexcept {
         phase_ = 0.0;
+        cycle_ = 0;
+        random_value_ = random_for_cycle(0);
     }
 
     double phase() const noexcept {
@@ -58,8 +71,13 @@ public:
             return 0.0;
         const double result = modulation();
         const double frequency = current_frequency(tempo);
-        phase_ += static_cast<double>(frames) / sample_rate * frequency;
-        phase_ -= std::floor(phase_);
+        const double advanced = phase_ + static_cast<double>(frames) / sample_rate * frequency;
+        const double cycles = std::floor(advanced);
+        phase_ = advanced - cycles;
+        if (cycles > 0.0) {
+            cycle_ += static_cast<std::uint64_t>(cycles);
+            random_value_ = random_for_cycle(cycle_);
+        }
         return result;
     }
 
@@ -79,6 +97,8 @@ private:
             case LfoShape::triangle:
             case LfoShape::saw:
             case LfoShape::square:
+            case LfoShape::reverse_saw:
+            case LfoShape::random:
                 result.shape = settings.shape;
                 break;
         }
@@ -99,6 +119,15 @@ private:
         return tempo_division_hz(settings_.tempo_division, tempo);
     }
 
+    double random_for_cycle(std::uint64_t cycle) const noexcept {
+        std::uint64_t value = cycle + 0x9e3779b97f4a7c15ULL +
+            (static_cast<std::uint64_t>(stream_id_) << 32);
+        value = (value ^ (value >> 30)) * 0xbf58476d1ce4e5b9ULL;
+        value = (value ^ (value >> 27)) * 0x94d049bb133111ebULL;
+        value ^= value >> 31;
+        return static_cast<double>(value >> 11) * (2.0 / 9007199254740992.0) - 1.0;
+    }
+
     double modulation() const noexcept {
         double position = phase_ + settings_.phase;
         position -= std::floor(position);
@@ -116,6 +145,12 @@ private:
             case LfoShape::square:
                 wave = position < 0.5 ? -1.0 : 1.0;
                 break;
+            case LfoShape::reverse_saw:
+                wave = 1.0 - 2.0 * position;
+                break;
+            case LfoShape::random:
+                wave = random_value_;
+                break;
         }
         switch (settings_.direction) {
             case LfoDirection::negative:
@@ -130,6 +165,9 @@ private:
 
     LfoSettings settings_{};
     double phase_ = 0.0;
+    std::uint64_t cycle_ = 0;
+    std::uint32_t stream_id_ = 0;
+    double random_value_ = 0.0;
 };
 
 }

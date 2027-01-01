@@ -64,10 +64,13 @@ enum class ParamId : std::uint32_t {
     morph_seq_step_5 = 53,
     morph_seq_step_6 = 54,
     morph_seq_step_7 = 55,
-    morph_seq_step_8 = 56
+    morph_seq_step_8 = 56,
+    cutoff_seq_glide = 57,
+    resonance_seq_glide = 58,
+    morph_seq_glide = 59
 };
 
-constexpr std::uint32_t param_count = 56;
+constexpr std::uint32_t param_count = 59;
 
 constexpr int param_index(ParamId id) noexcept {
     const auto value = static_cast<std::uint32_t>(id);
@@ -102,8 +105,13 @@ constexpr int sequencer_step(ParamId id) noexcept {
     return sequencer_group(id) >= 0 ? static_cast<int>((static_cast<std::uint32_t>(id) - 33) % 8) : -1;
 }
 
+constexpr int sequencer_glide_group(ParamId id) noexcept {
+    const auto value = static_cast<std::uint32_t>(id);
+    return value >= 57 && value <= 59 ? static_cast<int>(value - 57) : -1;
+}
+
 constexpr bool is_stepped_param(ParamId id) noexcept {
-    if (id == ParamId::slope)
+    if (id == ParamId::slope || sequencer_glide_group(id) >= 0)
         return true;
     const int slot = lfo_slot(id);
     return slot == 0 || slot == 1 || slot == 5 || slot == 6 || slot == 7 || slot == 8;
@@ -120,9 +128,11 @@ constexpr double param_max(ParamId id) noexcept {
         return 20000.0;
     if (id == ParamId::morph)
         return 2.0;
+    if (sequencer_glide_group(id) >= 0)
+        return 3.0;
     switch (lfo_slot(id)) {
         case 0: return 2.0;
-        case 1: return 3.0;
+        case 1: return 5.0;
         case 2: return 20.0;
         case 5: return 2.0;
         case 7: return static_cast<double>(tempo_division_count - 1);
@@ -171,6 +181,9 @@ constexpr const char* sequencer_param_names[3][8] = {
         "Morph SEQ Step 5", "Morph SEQ Step 6", "Morph SEQ Step 7", "Morph SEQ Step 8"}
 };
 constexpr const char* sequencer_param_modules[3] = {"Cutoff SEQ", "Resonance SEQ", "Morph SEQ"};
+constexpr const char* sequencer_glide_names[3] = {
+    "Cutoff SEQ Glide", "Res SEQ Glide", "Morph SEQ Glide"
+};
 
 constexpr const char* param_name(ParamId id) noexcept {
     switch (id) {
@@ -185,7 +198,10 @@ constexpr const char* param_name(ParamId id) noexcept {
     if (group >= 0)
         return lfo_param_names[group][lfo_slot(id)];
     const int seq_group = sequencer_group(id);
-    return seq_group >= 0 ? sequencer_param_names[seq_group][sequencer_step(id)] : "";
+    if (seq_group >= 0)
+        return sequencer_param_names[seq_group][sequencer_step(id)];
+    const int glide_group = sequencer_glide_group(id);
+    return glide_group >= 0 ? sequencer_glide_names[glide_group] : "";
 }
 
 constexpr const char* param_module(ParamId id) noexcept {
@@ -195,6 +211,9 @@ constexpr const char* param_module(ParamId id) noexcept {
     const int seq_group = sequencer_group(id);
     if (seq_group >= 0)
         return sequencer_param_modules[seq_group];
+    const int glide_group = sequencer_glide_group(id);
+    if (glide_group >= 0)
+        return sequencer_param_modules[glide_group];
     return id == ParamId::morph || id == ParamId::slope ? "Filter" : "Moog";
 }
 
