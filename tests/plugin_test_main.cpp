@@ -234,7 +234,7 @@ void test_factory_and_parameters() {
     const clap_plugin* plugin = factory->create_plugin(factory, &host, descriptor->id);
     require(plugin != nullptr && plugin->init(plugin), "create and init");
     const auto* params = params_for(plugin);
-    require(params != nullptr && params->count(plugin) == 65 && param_count == 65,
+    require(params != nullptr && params->count(plugin) == 64 && param_count == 64,
         "parameter count");
     clap_param_info info{};
     require(params->get_info(plugin, 0, &info) && info.id == 1 && info.min_value == 20.0 &&
@@ -285,16 +285,16 @@ void test_factory_and_parameters() {
         std::string(info.name) == "Input Gain" && std::string(info.module) == "Input" &&
         info.min_value == -60.0 && info.max_value == 12.0 && info.default_value == 0.0 &&
         (info.flags & CLAP_PARAM_IS_STEPPED) == 0, "input volume info");
-    require(params->get_info(plugin, 64, &info) && info.id == 65 &&
-        std::string(info.name) == "Drive Mode" && std::string(info.module) == "Drive" &&
-        info.min_value == 0.0 && info.max_value == 2.0 && info.default_value == 0.0 &&
-        (info.flags & CLAP_PARAM_IS_STEPPED) != 0, "drive mode info");
     for (std::uint32_t index = 0; index < param_count; ++index) {
         require(params->get_info(plugin, index, &info) && info.id == index + 1 &&
             info.name[0] != '\0' && info.module[0] != '\0' &&
             info.min_value <= info.default_value && info.default_value <= info.max_value,
             "complete parameter metadata");
     }
+    double removed_value = 0.0;
+    require(!params->get_info(plugin, 64, &info) &&
+        !params->get_value(plugin, 65, &removed_value),
+        "removed drive mode parameter is absent");
 
     char text[64]{};
     require(params->value_to_text(plugin, 1, 1000.0, text, sizeof(text)) &&
@@ -307,12 +307,6 @@ void test_factory_and_parameters() {
         std::string(text) == "-6.0 dB", "output volume text");
     require(params->value_to_text(plugin, 64, -3.0, text, sizeof(text)) &&
         std::string(text) == "-3.0 dB", "input volume text");
-    require(params->value_to_text(plugin, 65, 0.0, text, sizeof(text)) &&
-        std::string(text) == "Filter Drive", "filter drive mode text");
-    require(params->value_to_text(plugin, 65, 1.0, text, sizeof(text)) &&
-        std::string(text) == "Hot Tape", "tape mode text");
-    require(params->value_to_text(plugin, 65, 2.0, text, sizeof(text)) &&
-        std::string(text) == "Analogue Clip", "soft clip mode text");
     require(params->value_to_text(plugin, 5, 0.5, text, sizeof(text)) &&
         std::string(text) == "LP-BP 50 %", "morph midpoint text");
     require(params->value_to_text(plugin, 5, 1.5, text, sizeof(text)) &&
@@ -372,12 +366,6 @@ void test_factory_and_parameters() {
         "output volume parse");
     require(params->text_to_value(plugin, 64, "-3.0 dB", &value) && near(value, -3.0),
         "input volume parse");
-    require(params->text_to_value(plugin, 65, "Filter Drive", &value) && near(value, 0.0),
-        "filter drive mode parse");
-    require(params->text_to_value(plugin, 65, "Hot Tape", &value) && near(value, 1.0),
-        "tape mode parse");
-    require(params->text_to_value(plugin, 65, "Analogue Clip", &value) && near(value, 2.0),
-        "soft clip mode parse");
     require(params->text_to_value(plugin, 5, "LP-BP 50 %", &value) && near(value, 0.5),
         "morph parse");
     require(params->text_to_value(plugin, 5, "HP", &value) && near(value, 2.0),
@@ -432,7 +420,6 @@ void test_state_roundtrip() {
     source.set_parameter_from_gui(ParamId::cutoff, 2345.0);
     source.set_parameter_from_gui(ParamId::resonance, 0.66);
     source.set_parameter_from_gui(ParamId::drive, 0.33);
-    source.set_parameter_from_gui(ParamId::drive_mode, 1.0);
     source.set_parameter_from_gui(ParamId::input_volume, -3.0);
     source.set_parameter_from_gui(ParamId::output_volume, -6.0);
     source.set_parameter_from_gui(ParamId::slope, 0.0);
@@ -459,7 +446,8 @@ void test_state_roundtrip() {
     MemoryStream saved;
     saved.max_chunk = 3;
     auto output = saved.output();
-    require(state->save(interface, &output) && saved.data.size() == 528, "state partial writes");
+    require(state->save(interface, &output) && saved.data.size() == 520 &&
+        saved.data[4] == 10, "state partial writes");
 
     Plugin restored(&host);
     require(restored.init(), "state restored init");
@@ -471,7 +459,6 @@ void test_state_roundtrip() {
     require(near(restored.parameter_value(ParamId::cutoff), 2345.0) &&
         near(restored.parameter_value(ParamId::resonance), 0.66) &&
         near(restored.parameter_value(ParamId::drive), 0.33) &&
-        near(restored.parameter_value(ParamId::drive_mode), 1.0) &&
         near(restored.parameter_value(ParamId::input_volume), -3.0) &&
         near(restored.parameter_value(ParamId::output_volume), -6.0) &&
         near(restored.parameter_value(ParamId::slope), 0.0) &&
@@ -508,8 +495,8 @@ void test_state_roundtrip() {
 
 void test_state_backward_compatibility() {
     const std::vector<double> base_values{2345.0, 0.66, 0.33, 0.0, 1.25};
-    constexpr std::size_t value_counts[] = {0, 5, 23, 32, 56, 59, 62, 63, 64};
-    for (const std::uint32_t version : {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u}) {
+    constexpr std::size_t value_counts[] = {0, 5, 23, 32, 56, 59, 62, 63, 64, 65};
+    for (const std::uint32_t version : {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u}) {
         const std::size_t value_count = value_counts[version];
         std::vector<double> values(value_count, 0.0);
         for (std::size_t index = 0; index < value_count; ++index) {
@@ -520,6 +507,8 @@ void test_state_backward_compatibility() {
             values[62] = -6.0;
         if (version >= 8)
             values[63] = -3.0;
+        if (version >= 9)
+            values[64] = 2.0;
         HostContext context;
         clap_host host = make_host(context);
         Plugin plugin(&host);
@@ -645,7 +634,6 @@ void test_drive_parameter() {
     require(interface->activate(interface, 48000.0, 1, 64) &&
         interface->start_processing(interface), "drive parameter activate");
     plugin.set_parameter_from_gui(ParamId::resonance, 0.0);
-    plugin.set_parameter_from_gui(ParamId::drive_mode, 2.0);
     AudioFixture audio;
     audio.input_left[0] = 1.0f;
     require(interface->process(interface, &audio.process_data) == CLAP_PROCESS_CONTINUE,
@@ -662,26 +650,6 @@ void test_drive_parameter() {
         std::all_of(audio.output_left.begin(), audio.output_left.end(), [](float value) {
             return std::isfinite(value);
         }), "drive parameter is clearly audible without resonance");
-    const auto analogue = audio.output_left;
-
-    plugin.reset();
-    audio.clear();
-    plugin.set_parameter_from_gui(ParamId::drive_mode, 0.0);
-    audio.input_left[0] = 1.0f;
-    require(interface->process(interface, &audio.process_data) == CLAP_PROCESS_CONTINUE,
-        "filter drive parameter process");
-    require(audio.output_left != analogue, "filter drive mode is selectable");
-    const auto filter = audio.output_left;
-
-    plugin.reset();
-    audio.clear();
-    plugin.set_parameter_from_gui(ParamId::drive_mode, 1.0);
-    audio.input_left[0] = 1.0f;
-    require(interface->process(interface, &audio.process_data) == CLAP_PROCESS_CONTINUE,
-        "hot tape parameter process");
-    require(audio.output_left != analogue && audio.output_left != filter,
-        "hot tape mode is selectable and distinct");
-
     plugin.reset();
     audio.clear();
     plugin.set_parameter_from_gui(ParamId::drive, 0.0);

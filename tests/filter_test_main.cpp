@@ -59,7 +59,6 @@ void test_settings_and_silence() {
     settings.cutoff = 100000.0;
     settings.resonance = 2.0;
     settings.drive = -1.0;
-    settings.drive_mode = static_cast<DriveMode>(99);
     settings.input_volume_db = -120.0;
     settings.output_volume_db = -120.0;
     settings.morph = 3.0;
@@ -70,8 +69,6 @@ void test_settings_and_silence() {
         near(engine.settings().output_volume_db, -60.0) &&
         near(engine.settings().morph, 2.0) && !engine.settings().high_slope,
         "settings are clamped");
-    require(engine.settings().drive_mode == DriveMode::vintage_overdrive,
-        "invalid drive mode falls back to filter drive");
 
     settings.cutoff = std::numeric_limits<double>::quiet_NaN();
     settings.resonance = std::numeric_limits<double>::infinity();
@@ -105,15 +102,13 @@ void test_settings_and_silence() {
 }
 
 std::vector<float> impulse_response(double morph, double drive, double output_volume_db = 0.0,
-    double input_volume_db = 0.0, double resonance = 0.2,
-    DriveMode drive_mode = DriveMode::soft_clip) {
+    double input_volume_db = 0.0, double resonance = 0.2) {
     FilterEngine engine;
     engine.prepare(48000.0);
     FilterSettings settings;
     settings.cutoff = 1200.0;
     settings.resonance = resonance;
     settings.drive = drive;
-    settings.drive_mode = drive_mode;
     settings.input_volume_db = input_volume_db;
     settings.output_volume_db = output_volume_db;
     settings.morph = morph;
@@ -124,78 +119,33 @@ std::vector<float> impulse_response(double morph, double drive, double output_vo
     return output;
 }
 
-void test_drive_saturation() {
+void test_filter_drive() {
     for (const double input : {-1.0, -0.1, 0.0, 0.1, 1.0}) {
-        require(near(soft_clip_drive(input, 0.0), input),
+        require(near(filter_drive(input, 0.0), input),
             "zero drive is an exact bypass");
     }
-    const double quiet = soft_clip_drive(0.1, 1.0);
-    const double loud = soft_clip_drive(1.0, 1.0);
-    require(quiet > 0.17 && quiet < 0.20,
-        "full drive clearly lifts low-level material");
-    require(loud > 0.39 && loud < 0.41,
-        "full drive produces strong soft clipping");
-    require(soft_clip_drive(1.0, 1.0) - soft_clip_drive(0.5, 1.0) < 0.05,
-        "full drive strongly compresses peak differences");
-    require(std::abs(soft_clip_drive(1.0, 0.5) - 1.0) > 0.2,
-        "mid drive is already clearly audible");
-    require(near(soft_clip_drive(-0.1, 1.0), -quiet),
-        "drive saturation is symmetric");
-    require(near(soft_clip_drive(0.25, 2.0), soft_clip_drive(0.25, 1.0)),
+    const double positive = filter_drive(1.0, 1.0);
+    const double negative = filter_drive(-1.0, 1.0);
+    const double quiet = filter_drive(0.1, 1.0);
+    require(positive > 0.0 && negative < 0.0 && std::abs(positive + negative) > 0.05,
+        "filter drive uses asymmetric saturation");
+    require(near(filter_drive(0.0, 1.0), 0.0),
+        "filter drive bias does not create DC at silence");
+    require(quiet > 0.13 && quiet < 0.16,
+        "full filter drive clearly lifts low-level material");
+    require(positive > 0.23 && positive < 0.27,
+        "full filter drive produces strong soft clipping");
+    require(filter_drive(1.0, 1.0) - filter_drive(0.5, 1.0) < 0.05,
+        "full filter drive strongly compresses peak differences");
+    require(std::abs(filter_drive(1.0, 0.5) - 1.0) > 0.2,
+        "mid filter drive is already clearly audible");
+    require(near(filter_drive(0.25, 2.0), filter_drive(0.25, 1.0)),
         "drive amount is clamped");
-    require(soft_clip_drive(std::numeric_limits<double>::infinity(), 1.0) == 0.0,
+    require(filter_drive(std::numeric_limits<double>::infinity(), 1.0) == 0.0,
         "non-finite drive input is sanitized");
     require(impulse_response(0.0, 0.0, 0.0, 0.0, 0.0) !=
         impulse_response(0.0, 1.0, 0.0, 0.0, 0.0),
-        "drive changes the sound even without resonance");
-}
-
-void test_drive_modes() {
-    for (const DriveMode mode : {DriveMode::vintage_overdrive, DriveMode::tape_saturation}) {
-        require(near(apply_drive(0.75, 0.0, mode), 0.75),
-            "every drive mode has an exact zero-drive bypass");
-    }
-    const double vintage_positive = vintage_overdrive(1.0, 1.0);
-    const double vintage_negative = vintage_overdrive(-1.0, 1.0);
-    require(vintage_positive > 0.0 && vintage_negative < 0.0 &&
-        std::abs(vintage_positive + vintage_negative) > 0.05,
-        "vintage overdrive uses asymmetric saturation");
-    require(near(vintage_overdrive(0.0, 1.0), 0.0),
-        "vintage bias does not create DC at silence");
-    require(!near(vintage_overdrive(0.25, 0.8), soft_clip_drive(0.25, 0.8)) &&
-        !near(tape_saturation(0.25, 0.8), soft_clip_drive(0.25, 0.8)),
-        "vintage and tape have distinct drive curves");
-    require(impulse_response(0.0, 1.0, 0.0, 0.0, 0.0, DriveMode::soft_clip) !=
-        impulse_response(0.0, 1.0, 0.0, 0.0, 0.0, DriveMode::vintage_overdrive) &&
-        impulse_response(0.0, 1.0, 0.0, 0.0, 0.0, DriveMode::soft_clip) !=
-        impulse_response(0.0, 1.0, 0.0, 0.0, 0.0, DriveMode::tape_saturation) &&
-        impulse_response(0.0, 1.0, 0.0, 0.0, 0.0, DriveMode::vintage_overdrive) !=
-        impulse_response(0.0, 1.0, 0.0, 0.0, 0.0, DriveMode::tape_saturation),
-        "all three drive modes sound different without resonance");
-
-    const auto high_frequency_rms = [](DriveMode mode) {
-        FilterEngine engine;
-        engine.prepare(48000.0);
-        FilterSettings settings;
-        settings.cutoff = 20000.0;
-        settings.resonance = 0.0;
-        settings.drive = 1.0;
-        settings.drive_mode = mode;
-        engine.set_settings(settings);
-        std::vector<float> samples(512);
-        for (std::size_t index = 0; index < samples.size(); ++index) {
-            samples[index] = static_cast<float>(0.5 *
-                std::sin(6.283185307179586 * 10000.0 * index / 48000.0));
-        }
-        engine.process(samples.data(), static_cast<float*>(nullptr), samples.size());
-        double energy = 0.0;
-        for (std::size_t index = 256; index < samples.size(); ++index)
-            energy += samples[index] * samples[index];
-        return std::sqrt(energy / 256.0);
-    };
-    require(high_frequency_rms(DriveMode::tape_saturation) <
-        high_frequency_rms(DriveMode::soft_clip),
-        "tape saturation darkens high-frequency material");
+        "filter drive changes the sound even without resonance");
 }
 
 void test_response_drive_and_reset() {
@@ -602,8 +552,7 @@ void test_sequencer_timing_and_modulation() {
 int main() {
     test_coefficient_modes();
     test_settings_and_silence();
-    test_drive_saturation();
-    test_drive_modes();
+    test_filter_drive();
     test_response_drive_and_reset();
     test_lfo_waveforms_directions_and_tempo();
     test_swing_timing();

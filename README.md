@@ -9,7 +9,7 @@
 - Kontinuierlicher Morph-Regler **LP ↔ BP ↔ HP**
 - Umschaltbare Flankensteilheit mit **12 und 24 dB/Oktave**
 - Cutoff, Resonance, Drive, **Input Gain** vor der Sättigung und **Volume Out** nach Filter und Sättigung
-- Drei per Radio auswählbare Drive-Charaktere: **Filter Drive**, **Hot Tape** und **Analogue Clip**
+- Eigener, deutlich hörbarer **Filter Drive** mit asymmetrischer Sättigung vor dem Moog-Filter
 - Farbige **Input-/Output-Peak-Meter** mit dB-Skala in eigenen seitlichen Spalten
 - Drei unabhängige LFOs für **Cutoff**, **Resonance** und **Filter Morph**
 - Pro Modulationsziel umschaltbar auf einen eigenen **8-Step-Sequencer** mit vertikalen Step-Reglern
@@ -24,8 +24,7 @@
 |---|---:|---:|---|
 | Cutoff | 20–20000 Hz | 1000 Hz | Grenzfrequenz; die GUI verwendet eine logarithmische Skala |
 | Resonance | 0–100 % | 10 % | Resonance beziehungsweise Rückkopplung des Filters |
-| Drive | 0–100 % | 0 % | Stärke der gewählten Sättigung vor dem Filter, unabhängig von Resonance |
-| Drive Mode | Filter Drive / Hot Tape / Analogue Clip | Filter Drive | Drei Radio-Zeilen in der Titelzeile; immer ist genau ein Modus aktiv |
+| Drive | 0–100 % | 0 % | Stärke des eigenen Filter Drive vor dem Moog-Filter, unabhängig von Resonance |
 | Input Gain | −60–+12 dB | 0 dB | Eingangslautstärke vor Filter und Drive; reduziert auch den Drive-Pegel |
 | Volume Out | −60–+12 dB | 0 dB | Ausgangslautstärke nach Filter und Drive; zum Verhindern von Übersteuerung absenken |
 | Slope | 12/24 dB | 24 dB | Flankensteilheit der LP-, BP- und HP-Modi |
@@ -33,17 +32,13 @@
 
 Der Morph-Regler kennt keine harten Modusgrenzen: Zwischen **LP** und **BP** sowie zwischen **BP** und **HP** werden die Koeffizienten stetig ineinander übergeführt. Die Host-Anzeige zeigt beispielsweise **LP-BP 50 %**.
 
-**Input Gain** und **Volume Out** stehen als fünfte und sechste große Reglerzeile unter **Filter Morph**. Die drei Drive-Modi und **Slope** liegen platzsparend in der Titelzeile; die Oberfläche bleibt bei 1040 × 720 Pixeln. Doppelklick auf einen Gain-Regler setzt wieder **0 dB**.
+**Input Gain** und **Volume Out** stehen als fünfte und sechste große Reglerzeile unter **Filter Morph**. **Slope** liegt platzsparend in der Titelzeile; die Oberfläche bleibt bei 1040 × 720 Pixeln. Doppelklick auf einen Gain-Regler setzt wieder **0 dB**.
 
 Links zeigt das **Input-Meter** den Pegel nach Input Gain, rechts das **Output-Meter** den Pegel nach Volume Out. Die vertikalen Balken verwenden eine Skala von **+12 bis −60 dB**, orange/gelbe Segmente im normalen Bereich und rote Segmente im oberen Pegelbereich. Die Peak-Anzeige fällt mit einer Zeitkonstante von etwa 180 ms weich ab.
 
-**Drive 0** ist in allen drei Modi ein exakter Bypass. Die Modi klingen auch bei **Resonance 0** unterschiedlich:
+**Drive 0** ist ein exakter Bypass. **Filter Drive** ist eine eigene, für dieses Projekt entwickelte Kennlinie und stammt nicht aus OpenLadderFilter. Sie verwendet `gain = 1 + 5 * Drive`, `bias = 0.18 * Drive`, eine asymmetrische `tanh`-Sättigung und eine Dry/Wet-Mischung. Dadurch werden leise Signale angehoben, laute Spitzen weich begrenzt und verstärkt geradzahlige Oberwellen erzeugt – auch bei **Resonance 0**. Der Moog-Ladder selbst basiert weiterhin auf [OpenLadderFilter](https://github.com/DaanKS/OpenLadderFilter) unter der MIT-Lizenz.
 
-- **Filter Drive:** asymmetrische Sättigung mit Bias für einen warmen Vintage-Overdrive-Charakter und stärker geradzahlige Oberwellen.
-- **Hot Tape:** weichere Bandkompression für zu heißes Tape plus einpolige Höhenbedämpfung; deren Grenzfrequenz wandert mit steigendem Drive von etwa 20 kHz bis 6 kHz.
-- **Analogue Clip:** symmetrische `tanh`-Soft-Clip-Sättigung nach dem Vorbild eines heiß angesteuerten analogen Mischpults.
-
-Bei allen Modi werden leise Signale angehoben und laute Spitzen weich begrenzt. **Input Gain** bestimmt mit, wie stark die Drive-Stufe angesättigt wird; **Volume Out** liegt dahinter und kann den Gesamtpegel anpassen.
+**Input Gain** bestimmt mit, wie stark die Drive-Stufe angesättigt wird; **Volume Out** liegt dahinter und kann den Gesamtpegel anpassen.
 
 **Achtung bei hoher Resonance und hohem Drive:** Das Filter kann selbst oszillieren oder sehr laut werden. Für den ersten Test werden niedrige Resonance und wenig Drive empfohlen. **Input Gain** reduziert das Signal vor Drive und Filter, **Volume Out** erst danach. Bei **0 dB** bleibt der jeweilige Pegel unverändert.
 
@@ -133,7 +128,7 @@ Danach REAPER neu starten und **Bandido - Vintage Auto Filter** als Audio-FX in 
 
 ## Tests und Entwicklung
 
-Die Tests decken Filtermodi und Morph-Zwischenwerte, alle sieben LFO-Wellenformen einschließlich Ramp, reproduzierbarem Random und begrenztem Smooth Random, alle Richtungen, kurze und lange Tempo-Teilungen, Swing-Intervalle, Sequencer-Schrittwechsel und Wrap, Glide-Zeiten, gemeinsamen Sync, freien Speed, Seek-Reset, effektive Cutoff-/Resonance-/Morph-Modulation, unveränderte Basiswerte, Parametersicherheit, Stereo-Trennung, exaktem **Drive-0-Bypass**, den drei unterschiedlichen Modi **Filter Drive / Hot Tape / Analogue Clip**, asymmetrischer Vintage-Sättigung, Tape-Höhenbedämpfung und hörbarer **Drive-Sättigung auch ohne Resonance**, **Input-Gain-Verstärkung und -Absenkung vor dem Filter**, **Volume-Out-Verstärkung und -Absenkung hinter dem Filter**, Peak-Meter und deren Abfall, CLAP-Metadaten, Textkonvertierung, Automation-Wiederholung, Mono-/Stereo-Verarbeitung sowie aktuelle und ältere Projekt-Stände ab. Das aktuelle Projektformat ist Version 9 mit 65 Parametern; Versionen 1–8 bleiben ladbar. Neue Gain-Regler erhalten 0 dB und der neue Drive Mode standardmäßig **Filter Drive**.
+Die Tests decken Filtermodi und Morph-Zwischenwerte, alle sieben LFO-Wellenformen einschließlich Ramp, reproduzierbarem Random und begrenztem Smooth Random, alle Richtungen, kurze und lange Tempo-Teilungen, Swing-Intervalle, Sequencer-Schrittwechsel und Wrap, Glide-Zeiten, gemeinsamen Sync, freien Speed, Seek-Reset, effektive Cutoff-/Resonance-/Morph-Modulation, unveränderte Basiswerte, Parametersicherheit, Stereo-Trennung, exaktem **Drive-0-Bypass**, dem eigenen asymmetrischen **Filter Drive** und seiner hörbaren Sättigung auch ohne Resonance, **Input-Gain-Verstärkung und -Absenkung vor dem Filter**, **Volume-Out-Verstärkung und -Absenkung hinter dem Filter**, Peak-Meter und deren Abfall, CLAP-Metadaten, Textkonvertierung, Automation-Wiederholung, Mono-/Stereo-Verarbeitung sowie aktuelle und ältere Projekt-Stände ab. Das aktuelle Projektformat ist Version 10 mit 64 Parametern; Versionen 1–9 bleiben ladbar. Der entfernte Drive-Mode-Parameter aus Version 9 wird beim Laden ignoriert.
 
 Unter Linux ist die Oberfläche nur ein Stub; der Windows-Build enthält die echte Win32-Oberfläche. GitHub Actions prüft Builds und Tests mit MSVC unter Windows und GNU C++ unter Linux.
 
