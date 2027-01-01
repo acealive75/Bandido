@@ -274,6 +274,7 @@ FilterSettings Plugin::current_settings() const noexcept {
     settings.cutoff = parameter_value(ParamId::cutoff);
     settings.resonance = parameter_value(ParamId::resonance);
     settings.drive = parameter_value(ParamId::drive);
+    settings.output_volume_db = parameter_value(ParamId::output_volume);
     settings.morph = parameter_value(ParamId::morph);
     settings.high_slope = parameter_value(ParamId::slope) >= 0.5;
     return settings;

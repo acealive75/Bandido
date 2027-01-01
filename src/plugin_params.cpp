@@ -11,13 +11,14 @@
 namespace bandido {
 namespace {
 
-constexpr std::uint32_t state_version = 6;
+constexpr std::uint32_t state_version = 7;
 constexpr std::size_t state_header_v1_size = 48;
 constexpr std::size_t state_header_v2_size = 192;
 constexpr std::size_t state_header_v3_size = 264;
 constexpr std::size_t state_header_v4_size = 456;
 constexpr std::size_t state_header_v5_size = 480;
-constexpr std::size_t state_header_size = 504;
+constexpr std::size_t state_header_v6_size = 504;
+constexpr std::size_t state_header_size = 512;
 
 bool parse_number(const char* text, double& value, const char*& end) noexcept {
     char* parsed_end = nullptr;
@@ -141,6 +142,10 @@ bool Plugin::params_value_to_text_entry(const clap_plugin* plugin, clap_id id, d
             std::snprintf(out, capacity, "%.2f kHz", value / 1000.0);
         else
             std::snprintf(out, capacity, "%.0f Hz", value);
+        return true;
+    }
+    if (param == ParamId::output_volume) {
+        std::snprintf(out, capacity, "%.1f dB", value);
         return true;
     }
     if (is_swing_param(param)) {
@@ -332,6 +337,9 @@ bool Plugin::params_text_to_value_entry(const clap_plugin* plugin, clap_id id,
         if (*end != '\0')
             return false;
         parsed = (parsed - 50.0) / 25.0;
+    } else if (param == ParamId::output_volume) {
+        if (*end != '\0' && !internal::text_equals(end, "dB"))
+            return false;
     } else if (param == ParamId::cutoff) {
         if (internal::text_equals(end, "kHz")) {
             parsed *= 1000.0;
@@ -460,6 +468,9 @@ bool Plugin::state_load_entry(const clap_plugin* plugin, const clap_istream* str
         } else if (version == 5) {
             header_size = state_header_v5_size;
             value_count = 59;
+        } else if (version == 6) {
+            header_size = state_header_v6_size;
+            value_count = 62;
         } else if (version == state_version) {
             header_size = state_header_size;
             value_count = param_count;

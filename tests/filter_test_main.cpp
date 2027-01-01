@@ -59,20 +59,24 @@ void test_settings_and_silence() {
     settings.cutoff = 100000.0;
     settings.resonance = 2.0;
     settings.drive = -1.0;
+    settings.output_volume_db = -120.0;
     settings.morph = 3.0;
     settings.high_slope = false;
     engine.set_settings(settings);
     require(near(engine.settings().cutoff, 20000.0) && near(engine.settings().resonance, 1.0) &&
-        near(engine.settings().drive, 0.0) && near(engine.settings().morph, 2.0) &&
-        !engine.settings().high_slope, "settings are clamped");
+        near(engine.settings().drive, 0.0) && near(engine.settings().output_volume_db, -60.0) &&
+        near(engine.settings().morph, 2.0) && !engine.settings().high_slope,
+        "settings are clamped");
 
     settings.cutoff = std::numeric_limits<double>::quiet_NaN();
     settings.resonance = std::numeric_limits<double>::infinity();
     settings.drive = std::numeric_limits<double>::quiet_NaN();
+    settings.output_volume_db = std::numeric_limits<double>::quiet_NaN();
     settings.morph = std::numeric_limits<double>::infinity();
     engine.set_settings(settings);
     require(std::isfinite(engine.settings().cutoff) && std::isfinite(engine.settings().resonance) &&
-        std::isfinite(engine.settings().drive) && std::isfinite(engine.settings().morph),
+        std::isfinite(engine.settings().drive) &&
+        near(engine.settings().output_volume_db, 0.0) && std::isfinite(engine.settings().morph),
         "non-finite settings have finite fallbacks");
 
     for (int mode = 0; mode <= 4; ++mode) {
@@ -93,13 +97,14 @@ void test_settings_and_silence() {
     }
 }
 
-std::vector<float> impulse_response(double morph, double drive) {
+std::vector<float> impulse_response(double morph, double drive, double output_volume_db = 0.0) {
     FilterEngine engine;
     engine.prepare(48000.0);
     FilterSettings settings;
     settings.cutoff = 1200.0;
     settings.resonance = 0.2;
     settings.drive = drive;
+    settings.output_volume_db = output_volume_db;
     settings.morph = morph;
     engine.set_settings(settings);
     std::vector<float> output(96, 0.0f);
@@ -118,6 +123,16 @@ void test_response_drive_and_reset() {
     require(std::all_of(driven.begin(), driven.end(), [](float value) {
         return std::isfinite(value);
     }), "driven response remains finite");
+
+    const auto attenuated = impulse_response(0.0, 0.0, -6.0);
+    const auto boosted = impulse_response(0.0, 0.0, 12.0);
+    const double attenuation = std::pow(10.0, -6.0 / 20.0);
+    const double boost = std::pow(10.0, 12.0 / 20.0);
+    for (std::size_t index = 0; index < lp.size(); ++index) {
+        require(near(attenuated[index], lp[index] * attenuation) &&
+            near(boosted[index], lp[index] * boost),
+            "output volume applies post-filter gain in dB");
+    }
 
     FilterEngine engine;
     engine.prepare(48000.0);

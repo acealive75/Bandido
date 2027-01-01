@@ -70,10 +70,11 @@ enum class ParamId : std::uint32_t {
     morph_seq_glide = 59,
     cutoff_swing = 60,
     resonance_swing = 61,
-    morph_swing = 62
+    morph_swing = 62,
+    output_volume = 63
 };
 
-constexpr std::uint32_t param_count = 62;
+constexpr std::uint32_t param_count = 63;
 
 constexpr int param_index(ParamId id) noexcept {
     const auto value = static_cast<std::uint32_t>(id);
@@ -128,6 +129,8 @@ constexpr bool is_stepped_param(ParamId id) noexcept {
 constexpr double param_min(ParamId id) noexcept {
     if (id == ParamId::cutoff)
         return 20.0;
+    if (id == ParamId::output_volume)
+        return -60.0;
     return lfo_slot(id) == 2 ? 0.01 : 0.0;
 }
 
@@ -136,6 +139,8 @@ constexpr double param_max(ParamId id) noexcept {
         return 20000.0;
     if (id == ParamId::morph)
         return 2.0;
+    if (id == ParamId::output_volume)
+        return 12.0;
     if (sequencer_glide_group(id) >= 0)
         return 3.0;
     switch (lfo_slot(id)) {
@@ -153,6 +158,7 @@ constexpr double param_default(ParamId id) noexcept {
         case ParamId::cutoff: return 1000.0;
         case ParamId::resonance: return 0.1;
         case ParamId::slope: return 1.0;
+        case ParamId::output_volume: return 0.0;
         default: break;
     }
     switch (lfo_slot(id)) {
@@ -201,6 +207,7 @@ constexpr const char* param_name(ParamId id) noexcept {
         case ParamId::drive: return "Drive";
         case ParamId::slope: return "Slope";
         case ParamId::morph: return "Filter Morph";
+        case ParamId::output_volume: return "Volume Out";
         default: break;
     }
     const int group = lfo_group(id);
@@ -229,6 +236,8 @@ constexpr const char* param_module(ParamId id) noexcept {
     const int swing = swing_group(id);
     if (swing >= 0)
         return lfo_param_modules[swing];
+    if (id == ParamId::output_volume)
+        return "Output";
     return id == ParamId::morph || id == ParamId::slope ? "Filter" : "Moog";
 }
 

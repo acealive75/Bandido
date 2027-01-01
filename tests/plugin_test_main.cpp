@@ -233,7 +233,7 @@ void test_factory_and_parameters() {
     const clap_plugin* plugin = factory->create_plugin(factory, &host, descriptor->id);
     require(plugin != nullptr && plugin->init(plugin), "create and init");
     const auto* params = params_for(plugin);
-    require(params != nullptr && params->count(plugin) == 62 && param_count == 62,
+    require(params != nullptr && params->count(plugin) == 63 && param_count == 63,
         "parameter count");
     clap_param_info info{};
     require(params->get_info(plugin, 0, &info) && info.id == 1 && info.min_value == 20.0 &&
@@ -276,6 +276,10 @@ void test_factory_and_parameters() {
         std::string(info.module) == "Cutoff LFO/SEQ" && info.min_value == 0.0 &&
         info.max_value == 1.0 && info.default_value == 0.0 &&
         (info.flags & CLAP_PARAM_IS_STEPPED) == 0, "cutoff swing info");
+    require(params->get_info(plugin, 62, &info) && info.id == 63 &&
+        std::string(info.name) == "Volume Out" && std::string(info.module) == "Output" &&
+        info.min_value == -60.0 && info.max_value == 12.0 && info.default_value == 0.0 &&
+        (info.flags & CLAP_PARAM_IS_STEPPED) == 0, "output volume info");
     for (std::uint32_t index = 0; index < param_count; ++index) {
         require(params->get_info(plugin, index, &info) && info.id == index + 1 &&
             info.name[0] != '\0' && info.module[0] != '\0' &&
@@ -290,6 +294,8 @@ void test_factory_and_parameters() {
         std::string(text) == "74 %", "resonance text");
     require(params->value_to_text(plugin, 4, 1.0, text, sizeof(text)) &&
         std::string(text) == "24 dB", "slope text");
+    require(params->value_to_text(plugin, 63, -6.0, text, sizeof(text)) &&
+        std::string(text) == "-6.0 dB", "output volume text");
     require(params->value_to_text(plugin, 5, 0.5, text, sizeof(text)) &&
         std::string(text) == "LP-BP 50 %", "morph midpoint text");
     require(params->value_to_text(plugin, 5, 1.5, text, sizeof(text)) &&
@@ -345,6 +351,8 @@ void test_factory_and_parameters() {
         "percentage parse");
     require(params->text_to_value(plugin, 4, "24 dB", &value) && near(value, 1.0),
         "slope parse");
+    require(params->text_to_value(plugin, 63, "-6.0 dB", &value) && near(value, -6.0),
+        "output volume parse");
     require(params->text_to_value(plugin, 5, "LP-BP 50 %", &value) && near(value, 0.5),
         "morph parse");
     require(params->text_to_value(plugin, 5, "HP", &value) && near(value, 2.0),
@@ -399,6 +407,7 @@ void test_state_roundtrip() {
     source.set_parameter_from_gui(ParamId::cutoff, 2345.0);
     source.set_parameter_from_gui(ParamId::resonance, 0.66);
     source.set_parameter_from_gui(ParamId::drive, 0.33);
+    source.set_parameter_from_gui(ParamId::output_volume, -6.0);
     source.set_parameter_from_gui(ParamId::slope, 0.0);
     source.set_parameter_from_gui(ParamId::morph, 1.25);
     source.set_parameter_from_gui(ParamId::morph_lfo_enabled, 1.0);
@@ -423,7 +432,7 @@ void test_state_roundtrip() {
     MemoryStream saved;
     saved.max_chunk = 3;
     auto output = saved.output();
-    require(state->save(interface, &output) && saved.data.size() == 504, "state partial writes");
+    require(state->save(interface, &output) && saved.data.size() == 512, "state partial writes");
 
     Plugin restored(&host);
     require(restored.init(), "state restored init");
@@ -435,6 +444,7 @@ void test_state_roundtrip() {
     require(near(restored.parameter_value(ParamId::cutoff), 2345.0) &&
         near(restored.parameter_value(ParamId::resonance), 0.66) &&
         near(restored.parameter_value(ParamId::drive), 0.33) &&
+        near(restored.parameter_value(ParamId::output_volume), -6.0) &&
         near(restored.parameter_value(ParamId::slope), 0.0) &&
         near(restored.parameter_value(ParamId::morph), 1.25), "state values restored");
     for (std::uint32_t index = 0; index < param_count; ++index) {
@@ -469,9 +479,9 @@ void test_state_roundtrip() {
 
 void test_state_backward_compatibility() {
     const std::vector<double> base_values{2345.0, 0.66, 0.33, 0.0, 1.25};
-    for (const std::uint32_t version : {1u, 2u, 3u, 4u, 5u}) {
+    for (const std::uint32_t version : {1u, 2u, 3u, 4u, 5u, 6u}) {
         const std::size_t value_count = version == 1 ? 5 : version == 2 ? 23 :
-            version == 3 ? 32 : version == 4 ? 56 : 59;
+            version == 3 ? 32 : version == 4 ? 56 : version == 5 ? 59 : 62;
         std::vector<double> values(value_count, 0.0);
         for (std::size_t index = 0; index < value_count; ++index) {
             values[index] = index < base_values.size() ? base_values[index] :
@@ -513,6 +523,20 @@ void test_processing() {
         [](float value) { return value != 0.0f && std::isfinite(value); }) &&
         std::all_of(audio.output_right.begin(), audio.output_right.end(),
         [](float value) { return value == 0.0f; }), "stereo channels remain independent");
+
+    const auto unity_output = audio.output_left;
+    plugin.reset();
+    audio.clear();
+    plugin.set_parameter_from_gui(ParamId::output_volume, -6.0);
+    audio.input_left[0] = 1.0f;
+    require(interface->process(interface, &audio.process_data) == CLAP_PROCESS_CONTINUE,
+        "output volume process");
+    const double attenuation = std::pow(10.0, -6.0 / 20.0);
+    for (std::size_t index = 0; index < audio.output_left.size(); ++index) {
+        require(near(audio.output_left[index], unity_output[index] * attenuation),
+            "plug-in applies output volume after filtering");
+    }
+    plugin.set_parameter_from_gui(ParamId::output_volume, 0.0);
 
     plugin.reset();
     audio.clear();

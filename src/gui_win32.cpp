@@ -20,10 +20,11 @@ constexpr UINT_PTR refresh_timer_id = 1;
 constexpr double track_x = 260.0;
 constexpr double track_width = 480.0;
 constexpr double track_height = 22.0;
-constexpr double row_y[4] = {82.0, 140.0, 198.0, 256.0};
-constexpr double slope_y = 314.0;
+constexpr double row_y[5] = {82.0, 140.0, 198.0, 256.0, 314.0};
+constexpr double slope_x = 650.0;
+constexpr double slope_y = 24.0;
 constexpr double slope_height = 30.0;
-constexpr double slope_button_width = 235.0;
+constexpr double slope_button_width = 134.0;
 constexpr double panel_y = 356.0;
 constexpr double panel_width = 300.0;
 constexpr double panel_height = 322.0;
@@ -241,7 +242,8 @@ private:
             case 0: return ParamId::cutoff;
             case 1: return ParamId::resonance;
             case 2: return ParamId::drive;
-            default: return ParamId::morph;
+            case 3: return ParamId::morph;
+            default: return ParamId::output_volume;
         }
     }
 
@@ -267,7 +269,7 @@ private:
     }
 
     RectD slope_button(int button) const noexcept {
-        const double left = track_x + button * (slope_button_width + 10.0);
+        const double left = slope_x + button * (slope_button_width + 10.0);
         return RectD{left, slope_y, left + slope_button_width, slope_y + slope_height};
     }
 
@@ -317,9 +319,10 @@ private:
         GetClientRect(hwnd_, &client);
         const Layout layout(client);
         const POINT point = layout.point(client_point);
-        for (int row = 0; row < 4; ++row) {
+        for (int row = 0; row < 5; ++row) {
+            const double bottom = row_y[row] + (row == 4 ? 40.0 : 46.0);
             if (inside(point, RectD{track_x - 12.0, row_y[row] - 6.0,
-                track_x + track_width + 12.0, row_y[row] + 46.0}))
+                track_x + track_width + 12.0, bottom}))
                 return Hit{HitKind::main_slider, row, -1, row_param(row)};
         }
         for (int button = 0; button < 2; ++button) {
@@ -436,6 +439,8 @@ private:
             return fine ? 0.002 : 0.02;
         if (id == ParamId::morph)
             return fine ? 0.005 : 0.05;
+        if (id == ParamId::output_volume)
+            return fine ? 0.002 : 0.01;
         return fine ? 0.01 : 0.05;
     }
 
@@ -541,6 +546,7 @@ private:
         draw_main_row(dc, layout, 1, L"Resonance", hover);
         draw_main_row(dc, layout, 2, L"Drive", hover);
         draw_main_row(dc, layout, 3, L"Filter Morph", hover);
+        draw_main_row(dc, layout, 4, L"Volume Out", hover);
         draw_slope(dc, layout, hover);
         for (int index = 0; index < 3; ++index)
             draw_lfo_panel(dc, layout, index, hover);
@@ -573,7 +579,7 @@ private:
         frame_rect(dc, track, same_hit(hover, HitKind::main_slider, row, -1)
             ? RGB(255, 183, 77) : RGB(70, 70, 78), layout.length(1));
 
-        if (id != ParamId::drive) {
+        if (id == ParamId::cutoff || id == ParamId::resonance || id == ParamId::morph) {
             const double base_fraction = std::clamp(value_to_fraction(id, base), 0.0, 1.0);
             const int marker_x = track.left + static_cast<INT>(std::lround(
                 (track.right - track.left) * base_fraction));
@@ -609,6 +615,8 @@ private:
                 std::swprintf(output, capacity, L"%.0f Hz", value);
         } else if (id == ParamId::resonance || id == ParamId::drive) {
             std::swprintf(output, capacity, L"%.0f %%", value * 100.0);
+        } else if (id == ParamId::output_volume) {
+            std::swprintf(output, capacity, L"%.1f dB", value);
         } else if (value <= 0.0) {
             std::swprintf(output, capacity, L"LP");
         } else if (value >= 2.0) {
@@ -623,8 +631,8 @@ private:
     }
 
     void draw_slope(HDC dc, const Layout& layout, const Hit& hover) noexcept {
-        draw_text(dc, layout, L"Slope", layout.rect(32, slope_y - 4, 240, slope_y + 34),
-            17, RGB(225, 225, 230), true, DT_LEFT);
+        draw_text(dc, layout, L"Slope", layout.rect(520, slope_y - 4, 630, slope_y + 34),
+            14, RGB(225, 225, 230), true, DT_RIGHT);
         const int selected = delegate_.parameter_value(ParamId::slope) >= 0.5 ? 1 : 0;
         const wchar_t* labels[2] = {L"12 dB", L"24 dB"};
         for (int button = 0; button < 2; ++button) {

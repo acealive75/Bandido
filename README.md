@@ -8,7 +8,7 @@
 - Moog-Ladder-Filter auf Basis von [OpenLadderFilter](https://github.com/DaanKS/OpenLadderFilter) unter der MIT-Lizenz
 - Kontinuierlicher Morph-Regler **LP ↔ BP ↔ HP**
 - Umschaltbare Flankensteilheit mit **12 und 24 dB/Oktave**
-- Cutoff, Resonance und Drive
+- Cutoff, Resonance, Drive und **Volume Out** zur Absenkung des Ausgangspegels nach Filter und Sättigung
 - Drei unabhängige LFOs für **Cutoff**, **Resonance** und **Filter Morph**
 - Pro Modulationsziel umschaltbar auf einen eigenen **8-Step-Sequencer** mit vertikalen Step-Reglern
 - Automatisierbare CLAP-Parameter und Speicherung im REAPER-Projekt
@@ -23,12 +23,15 @@
 | Cutoff | 20–20000 Hz | 1000 Hz | Grenzfrequenz; die GUI verwendet eine logarithmische Skala |
 | Resonance | 0–100 % | 10 % | Resonance beziehungsweise Rückkopplung des Filters |
 | Drive | 0–100 % | 0 % | Zusätzliche Eingangssättigung mit teilweiser Lautstärkekompensation |
+| Volume Out | −60–+12 dB | 0 dB | Ausgangslautstärke nach Filter und Drive; zum Verhindern von Übersteuerung absenken |
 | Slope | 12/24 dB | 24 dB | Flankensteilheit der LP-, BP- und HP-Modi |
 | Filter Morph | LP–BP–HP | LP | Kontinuierliche Überblendung der Filterkoeffizienten |
 
 Der Morph-Regler kennt keine harten Modusgrenzen: Zwischen **LP** und **BP** sowie zwischen **BP** und **HP** werden die Koeffizienten stetig ineinander übergeführt. Die Host-Anzeige zeigt beispielsweise **LP-BP 50 %**.
 
-**Achtung bei hoher Resonance und hohem Drive:** Das Filter kann selbst oszillieren oder sehr laut werden. Für den ersten Test werden niedrige Resonance und wenig Drive empfohlen.
+**Volume Out** steht als fünfte große Reglerzeile unter **Filter Morph**. **Slope** liegt platzsparend in der Titelzeile; die Oberfläche bleibt bei 960 × 720 Pixeln. Doppelklick auf **Volume Out** setzt wieder **0 dB**.
+
+**Achtung bei hoher Resonance und hohem Drive:** Das Filter kann selbst oszillieren oder sehr laut werden. Für den ersten Test werden niedrige Resonance und wenig Drive empfohlen. Bei Übersteuerung **Volume Out** absenken; **0 dB** lässt den Pegel unverändert, negative Werte reduzieren ihn nach der Filter- und Drive-Stufe.
 
 ## LFO-Modulation
 
@@ -116,7 +119,7 @@ Danach REAPER neu starten und **Bandido - Vintage Auto Filter** als Audio-FX in 
 
 ## Tests und Entwicklung
 
-Die Tests decken Filtermodi und Morph-Zwischenwerte, alle sieben LFO-Wellenformen einschließlich Ramp, reproduzierbarem Random und begrenztem Smooth Random, alle Richtungen, kurze und lange Tempo-Teilungen, Swing-Intervalle, Sequencer-Schrittwechsel und Wrap, Glide-Zeiten, gemeinsamen Sync, freien Speed, Seek-Reset, effektive Cutoff-/Resonance-/Morph-Modulation, unveränderte Basiswerte, Parametersicherheit, Stereo-Trennung, Drive, CLAP-Metadaten, Textkonvertierung, Automation-Wiederholung, Mono-/Stereo-Verarbeitung sowie aktuelle und ältere Projekt-Stände ab.
+Die Tests decken Filtermodi und Morph-Zwischenwerte, alle sieben LFO-Wellenformen einschließlich Ramp, reproduzierbarem Random und begrenztem Smooth Random, alle Richtungen, kurze und lange Tempo-Teilungen, Swing-Intervalle, Sequencer-Schrittwechsel und Wrap, Glide-Zeiten, gemeinsamen Sync, freien Speed, Seek-Reset, effektive Cutoff-/Resonance-/Morph-Modulation, unveränderte Basiswerte, Parametersicherheit, Stereo-Trennung, Drive, **Volume-Out-Verstärkung und -Absenkung in dB hinter dem Filter**, CLAP-Metadaten, Textkonvertierung, Automation-Wiederholung, Mono-/Stereo-Verarbeitung sowie aktuelle und ältere Projekt-Stände ab. Das aktuelle Projektformat ist Version 7 mit 63 Parametern; Versionen 1–6 bleiben ladbar und erhalten für Volume Out standardmäßig 0 dB.
 
 Unter Linux ist die Oberfläche nur ein Stub; der Windows-Build enthält die echte Win32-Oberfläche. GitHub Actions prüft Builds und Tests mit MSVC unter Windows und GNU C++ unter Linux.
 

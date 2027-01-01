@@ -16,6 +16,7 @@ struct FilterSettings {
     double cutoff = 1000.0;
     double resonance = 0.1;
     double drive = 0.0;
+    double output_volume_db = 0.0;
     double morph = 0.0;
     bool high_slope = true;
 };
@@ -173,6 +174,8 @@ private:
             ? std::clamp(settings.resonance, 0.0, 1.0) : 0.1;
         result.drive = std::isfinite(settings.drive)
             ? std::clamp(settings.drive, 0.0, 1.0) : 0.0;
+        result.output_volume_db = std::isfinite(settings.output_volume_db)
+            ? std::clamp(settings.output_volume_db, -60.0, 12.0) : 0.0;
         result.morph = std::isfinite(settings.morph)
             ? std::clamp(settings.morph, 0.0, 2.0) : 0.0;
         return result;
@@ -180,6 +183,7 @@ private:
 
     void apply_settings(const FilterSettings& settings) noexcept {
         effective_settings_ = sanitize(settings);
+        output_gain_ = std::pow(10.0, effective_settings_.output_volume_db / 20.0);
         const auto coefficients = coefficients_for(effective_settings_.morph,
             effective_settings_.high_slope);
         for (auto& filter : filters_) {
@@ -196,12 +200,14 @@ private:
             if (left != nullptr) {
                 const double input = std::isfinite(static_cast<double>(left[index]))
                     ? static_cast<double>(left[index]) : 0.0;
-                left[index] = static_cast<T>(filters_[0].process(input, effective_settings_.drive));
+                left[index] = static_cast<T>(filters_[0].process(input, effective_settings_.drive) *
+                    output_gain_);
             }
             if (right != nullptr) {
                 const double input = std::isfinite(static_cast<double>(right[index]))
                     ? static_cast<double>(right[index]) : 0.0;
-                right[index] = static_cast<T>(filters_[1].process(input, effective_settings_.drive));
+                right[index] = static_cast<T>(filters_[1].process(input, effective_settings_.drive) *
+                    output_gain_);
             }
         }
     }
@@ -211,6 +217,7 @@ private:
     std::array<Sequencer, 3> sequencers_{};
     FilterSettings settings_{};
     FilterSettings effective_settings_{};
+    double output_gain_ = 1.0;
     double sample_rate_ = 48000.0;
     double tempo_ = 120.0;
 };
