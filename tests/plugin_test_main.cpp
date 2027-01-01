@@ -227,13 +227,14 @@ void test_factory_and_parameters() {
         "descriptor id");
     require(std::string(descriptor->name) == "Bandido - Vintage Auto Filter", "descriptor name");
     require(std::string(descriptor->vendor) == "Andreas Kleinwächter", "descriptor vendor");
+    require(editor_base_width == 1040 && editor_base_height == 720, "editor base size");
 
     HostContext context;
     clap_host host = make_host(context);
     const clap_plugin* plugin = factory->create_plugin(factory, &host, descriptor->id);
     require(plugin != nullptr && plugin->init(plugin), "create and init");
     const auto* params = params_for(plugin);
-    require(params != nullptr && params->count(plugin) == 63 && param_count == 63,
+    require(params != nullptr && params->count(plugin) == 64 && param_count == 64,
         "parameter count");
     clap_param_info info{};
     require(params->get_info(plugin, 0, &info) && info.id == 1 && info.min_value == 20.0 &&
@@ -280,6 +281,10 @@ void test_factory_and_parameters() {
         std::string(info.name) == "Volume Out" && std::string(info.module) == "Output" &&
         info.min_value == -60.0 && info.max_value == 12.0 && info.default_value == 0.0 &&
         (info.flags & CLAP_PARAM_IS_STEPPED) == 0, "output volume info");
+    require(params->get_info(plugin, 63, &info) && info.id == 64 &&
+        std::string(info.name) == "Input Gain" && std::string(info.module) == "Input" &&
+        info.min_value == -60.0 && info.max_value == 12.0 && info.default_value == 0.0 &&
+        (info.flags & CLAP_PARAM_IS_STEPPED) == 0, "input volume info");
     for (std::uint32_t index = 0; index < param_count; ++index) {
         require(params->get_info(plugin, index, &info) && info.id == index + 1 &&
             info.name[0] != '\0' && info.module[0] != '\0' &&
@@ -296,6 +301,8 @@ void test_factory_and_parameters() {
         std::string(text) == "24 dB", "slope text");
     require(params->value_to_text(plugin, 63, -6.0, text, sizeof(text)) &&
         std::string(text) == "-6.0 dB", "output volume text");
+    require(params->value_to_text(plugin, 64, -3.0, text, sizeof(text)) &&
+        std::string(text) == "-3.0 dB", "input volume text");
     require(params->value_to_text(plugin, 5, 0.5, text, sizeof(text)) &&
         std::string(text) == "LP-BP 50 %", "morph midpoint text");
     require(params->value_to_text(plugin, 5, 1.5, text, sizeof(text)) &&
@@ -353,6 +360,8 @@ void test_factory_and_parameters() {
         "slope parse");
     require(params->text_to_value(plugin, 63, "-6.0 dB", &value) && near(value, -6.0),
         "output volume parse");
+    require(params->text_to_value(plugin, 64, "-3.0 dB", &value) && near(value, -3.0),
+        "input volume parse");
     require(params->text_to_value(plugin, 5, "LP-BP 50 %", &value) && near(value, 0.5),
         "morph parse");
     require(params->text_to_value(plugin, 5, "HP", &value) && near(value, 2.0),
@@ -407,6 +416,7 @@ void test_state_roundtrip() {
     source.set_parameter_from_gui(ParamId::cutoff, 2345.0);
     source.set_parameter_from_gui(ParamId::resonance, 0.66);
     source.set_parameter_from_gui(ParamId::drive, 0.33);
+    source.set_parameter_from_gui(ParamId::input_volume, -3.0);
     source.set_parameter_from_gui(ParamId::output_volume, -6.0);
     source.set_parameter_from_gui(ParamId::slope, 0.0);
     source.set_parameter_from_gui(ParamId::morph, 1.25);
@@ -432,7 +442,7 @@ void test_state_roundtrip() {
     MemoryStream saved;
     saved.max_chunk = 3;
     auto output = saved.output();
-    require(state->save(interface, &output) && saved.data.size() == 512, "state partial writes");
+    require(state->save(interface, &output) && saved.data.size() == 520, "state partial writes");
 
     Plugin restored(&host);
     require(restored.init(), "state restored init");
@@ -444,6 +454,7 @@ void test_state_roundtrip() {
     require(near(restored.parameter_value(ParamId::cutoff), 2345.0) &&
         near(restored.parameter_value(ParamId::resonance), 0.66) &&
         near(restored.parameter_value(ParamId::drive), 0.33) &&
+        near(restored.parameter_value(ParamId::input_volume), -3.0) &&
         near(restored.parameter_value(ParamId::output_volume), -6.0) &&
         near(restored.parameter_value(ParamId::slope), 0.0) &&
         near(restored.parameter_value(ParamId::morph), 1.25), "state values restored");
@@ -479,14 +490,16 @@ void test_state_roundtrip() {
 
 void test_state_backward_compatibility() {
     const std::vector<double> base_values{2345.0, 0.66, 0.33, 0.0, 1.25};
-    for (const std::uint32_t version : {1u, 2u, 3u, 4u, 5u, 6u}) {
-        const std::size_t value_count = version == 1 ? 5 : version == 2 ? 23 :
-            version == 3 ? 32 : version == 4 ? 56 : version == 5 ? 59 : 62;
+    constexpr std::size_t value_counts[] = {0, 5, 23, 32, 56, 59, 62, 63};
+    for (const std::uint32_t version : {1u, 2u, 3u, 4u, 5u, 6u, 7u}) {
+        const std::size_t value_count = value_counts[version];
         std::vector<double> values(value_count, 0.0);
         for (std::size_t index = 0; index < value_count; ++index) {
             values[index] = index < base_values.size() ? base_values[index] :
                 param_default(param_id_from_index(static_cast<std::uint32_t>(index)));
         }
+        if (version >= 7)
+            values[62] = -6.0;
         HostContext context;
         clap_host host = make_host(context);
         Plugin plugin(&host);
@@ -499,8 +512,9 @@ void test_state_backward_compatibility() {
             "old state version accepted");
         for (std::uint32_t index = 0; index < param_count; ++index) {
             const ParamId id = param_id_from_index(index);
-            const double expected = index < base_values.size() ? base_values[index] :
-                param_default(id);
+            double expected = index < base_values.size() ? base_values[index] : param_default(id);
+            if (version >= 7 && index == 62)
+                expected = -6.0;
             require(near(plugin.parameter_value(id), expected),
                 "old state values and new defaults are correct");
         }
@@ -524,7 +538,17 @@ void test_processing() {
         std::all_of(audio.output_right.begin(), audio.output_right.end(),
         [](float value) { return value == 0.0f; }), "stereo channels remain independent");
 
+    require(near(plugin.input_level(), 1.0) && plugin.output_level() > 0.0,
+        "input and output meters publish audio peaks");
     const auto unity_output = audio.output_left;
+    const double unity_input_meter = plugin.input_level();
+    const double unity_output_meter = plugin.output_level();
+    audio.clear();
+    require(interface->process(interface, &audio.process_data) == CLAP_PROCESS_CONTINUE,
+        "meter decay process");
+    require(plugin.input_level() > 0.0 && plugin.input_level() < unity_input_meter,
+        "input meter decays after the peak");
+
     plugin.reset();
     audio.clear();
     plugin.set_parameter_from_gui(ParamId::output_volume, -6.0);
@@ -536,7 +560,24 @@ void test_processing() {
         require(near(audio.output_left[index], unity_output[index] * attenuation),
             "plug-in applies output volume after filtering");
     }
+    require(near(plugin.input_level(), unity_input_meter) &&
+        near(plugin.output_level(), unity_output_meter * attenuation, 0.00001),
+        "output meter follows post-filter volume");
     plugin.set_parameter_from_gui(ParamId::output_volume, 0.0);
+
+    plugin.reset();
+    audio.clear();
+    plugin.set_parameter_from_gui(ParamId::input_volume, -6.0);
+    audio.input_left[0] = 1.0f;
+    require(interface->process(interface, &audio.process_data) == CLAP_PROCESS_CONTINUE,
+        "input volume process");
+    require(audio.output_left != unity_output &&
+        std::all_of(audio.output_left.begin(), audio.output_left.end(), [](float value) {
+            return std::isfinite(value);
+        }), "plug-in applies input volume before the nonlinear filter");
+    require(near(plugin.input_level(), unity_input_meter * attenuation, 0.00001) &&
+        plugin.output_level() > 0.0, "input meter follows pre-filter gain");
+    plugin.set_parameter_from_gui(ParamId::input_volume, 0.0);
 
     plugin.reset();
     audio.clear();

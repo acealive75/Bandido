@@ -38,6 +38,8 @@ public:
     double parameter_value(ParamId id) const noexcept override;
     double effective_parameter_value(ParamId id) const noexcept override;
     int sequencer_position(std::size_t index) const noexcept override;
+    double input_level() const noexcept override;
+    double output_level() const noexcept override;
     void begin_parameter_gesture(ParamId id) noexcept override;
     void set_parameter_from_gui(ParamId id, double value) noexcept override;
     void end_parameter_gesture(ParamId id) noexcept override;
@@ -74,6 +76,8 @@ private:
     std::atomic<double> effective_resonance_{param_default(ParamId::resonance)};
     std::atomic<double> effective_morph_{param_default(ParamId::morph)};
     std::array<std::atomic<int>, 3> sequencer_positions_{};
+    std::atomic<float> input_meter_{0.0f};
+    std::atomic<float> output_meter_{0.0f};
 
     double transport_tempo_ = 120.0;
     double last_song_position_ = -1.0;
@@ -118,6 +122,7 @@ private:
     void handle_transport(const clap_event_transport& transport, std::uint32_t frames) noexcept;
     void handle_steady_time(std::int64_t steady_time, std::uint32_t frames) noexcept;
     void publish_effective_settings() noexcept;
+    void update_meter(std::atomic<float>& meter, double peak, std::uint32_t frames) noexcept;
     void render_segment(const clap_process& process_data, std::uint32_t start,
         std::uint32_t frames) noexcept;
     template <typename T>

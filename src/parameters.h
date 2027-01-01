@@ -71,10 +71,11 @@ enum class ParamId : std::uint32_t {
     cutoff_swing = 60,
     resonance_swing = 61,
     morph_swing = 62,
-    output_volume = 63
+    output_volume = 63,
+    input_volume = 64
 };
 
-constexpr std::uint32_t param_count = 63;
+constexpr std::uint32_t param_count = 64;
 
 constexpr int param_index(ParamId id) noexcept {
     const auto value = static_cast<std::uint32_t>(id);
@@ -119,6 +120,10 @@ constexpr int swing_group(ParamId id) noexcept {
     return value >= 60 && value <= 62 ? static_cast<int>(value - 60) : -1;
 }
 
+constexpr bool is_volume_param(ParamId id) noexcept {
+    return id == ParamId::input_volume || id == ParamId::output_volume;
+}
+
 constexpr bool is_stepped_param(ParamId id) noexcept {
     if (id == ParamId::slope || sequencer_glide_group(id) >= 0)
         return true;
@@ -129,7 +134,7 @@ constexpr bool is_stepped_param(ParamId id) noexcept {
 constexpr double param_min(ParamId id) noexcept {
     if (id == ParamId::cutoff)
         return 20.0;
-    if (id == ParamId::output_volume)
+    if (is_volume_param(id))
         return -60.0;
     return lfo_slot(id) == 2 ? 0.01 : 0.0;
 }
@@ -139,7 +144,7 @@ constexpr double param_max(ParamId id) noexcept {
         return 20000.0;
     if (id == ParamId::morph)
         return 2.0;
-    if (id == ParamId::output_volume)
+    if (is_volume_param(id))
         return 12.0;
     if (sequencer_glide_group(id) >= 0)
         return 3.0;
@@ -158,6 +163,7 @@ constexpr double param_default(ParamId id) noexcept {
         case ParamId::cutoff: return 1000.0;
         case ParamId::resonance: return 0.1;
         case ParamId::slope: return 1.0;
+        case ParamId::input_volume:
         case ParamId::output_volume: return 0.0;
         default: break;
     }
@@ -208,6 +214,7 @@ constexpr const char* param_name(ParamId id) noexcept {
         case ParamId::slope: return "Slope";
         case ParamId::morph: return "Filter Morph";
         case ParamId::output_volume: return "Volume Out";
+        case ParamId::input_volume: return "Input Gain";
         default: break;
     }
     const int group = lfo_group(id);
@@ -236,6 +243,8 @@ constexpr const char* param_module(ParamId id) noexcept {
     const int swing = swing_group(id);
     if (swing >= 0)
         return lfo_param_modules[swing];
+    if (id == ParamId::input_volume)
+        return "Input";
     if (id == ParamId::output_volume)
         return "Output";
     return id == ParamId::morph || id == ParamId::slope ? "Filter" : "Moog";

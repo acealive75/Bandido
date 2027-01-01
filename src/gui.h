@@ -19,6 +19,8 @@ public:
     virtual int sequencer_position(std::size_t) const noexcept {
         return -1;
     }
+    virtual double input_level() const noexcept { return 0.0; }
+    virtual double output_level() const noexcept { return 0.0; }
     virtual void begin_parameter_gesture(ParamId id) noexcept = 0;
     virtual void set_parameter_from_gui(ParamId id, double value) noexcept = 0;
     virtual void end_parameter_gesture(ParamId id) noexcept = 0;
@@ -41,7 +43,7 @@ public:
     virtual bool set_size(std::uint32_t width, std::uint32_t height) noexcept = 0;
 };
 
-constexpr std::uint32_t editor_base_width = 960;
+constexpr std::uint32_t editor_base_width = 1040;
 constexpr std::uint32_t editor_base_height = 720;
 constexpr double editor_min_scale = 0.65;
 constexpr double editor_max_scale = 3.0;

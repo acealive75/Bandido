@@ -17,10 +17,17 @@ namespace {
 
 constexpr wchar_t window_class_name[] = L"BandidoVintageAutoFilterWindow";
 constexpr UINT_PTR refresh_timer_id = 1;
+constexpr double content_base_width = 960.0;
+constexpr double side_column_width = (editor_base_width - content_base_width) * 0.5;
 constexpr double track_x = 260.0;
 constexpr double track_width = 480.0;
 constexpr double track_height = 22.0;
-constexpr double row_y[5] = {82.0, 140.0, 198.0, 256.0, 314.0};
+constexpr double row_y[6] = {74.0, 120.0, 166.0, 212.0, 264.0, 310.0};
+constexpr double meter_top = 74.0;
+constexpr double meter_bottom = 342.0;
+constexpr double left_meter_x = -34.0;
+constexpr double right_meter_x = content_base_width + 24.0;
+constexpr double meter_width = 10.0;
 constexpr double slope_x = 650.0;
 constexpr double slope_y = 24.0;
 constexpr double slope_height = 30.0;
@@ -68,7 +75,7 @@ struct Layout {
         const double width = std::max<LONG>(1, client.right - client.left);
         const double height = std::max<LONG>(1, client.bottom - client.top);
         scale = std::max(0.01, std::min(width / editor_base_width, height / editor_base_height));
-        offset_x = (width - editor_base_width * scale) * 0.5;
+        offset_x = (width - editor_base_width * scale) * 0.5 + side_column_width * scale;
         offset_y = (height - editor_base_height * scale) * 0.5;
     }
 
@@ -243,6 +250,7 @@ private:
             case 1: return ParamId::resonance;
             case 2: return ParamId::drive;
             case 3: return ParamId::morph;
+            case 4: return ParamId::input_volume;
             default: return ParamId::output_volume;
         }
     }
@@ -319,8 +327,8 @@ private:
         GetClientRect(hwnd_, &client);
         const Layout layout(client);
         const POINT point = layout.point(client_point);
-        for (int row = 0; row < 5; ++row) {
-            const double bottom = row_y[row] + (row == 4 ? 40.0 : 46.0);
+        for (int row = 0; row < 6; ++row) {
+            const double bottom = row_y[row] + (row == 3 ? 46.0 : 36.0);
             if (inside(point, RectD{track_x - 12.0, row_y[row] - 6.0,
                 track_x + track_width + 12.0, bottom}))
                 return Hit{HitKind::main_slider, row, -1, row_param(row)};
@@ -439,7 +447,7 @@ private:
             return fine ? 0.002 : 0.02;
         if (id == ParamId::morph)
             return fine ? 0.005 : 0.05;
-        if (id == ParamId::output_volume)
+        if (is_volume_param(id))
             return fine ? 0.002 : 0.01;
         return fine ? 0.01 : 0.05;
     }
@@ -546,8 +554,10 @@ private:
         draw_main_row(dc, layout, 1, L"Resonance", hover);
         draw_main_row(dc, layout, 2, L"Drive", hover);
         draw_main_row(dc, layout, 3, L"Filter Morph", hover);
-        draw_main_row(dc, layout, 4, L"Volume Out", hover);
+        draw_main_row(dc, layout, 4, L"Input Gain", hover);
+        draw_main_row(dc, layout, 5, L"Volume Out", hover);
         draw_slope(dc, layout, hover);
+        draw_meters(dc, layout);
         for (int index = 0; index < 3; ++index)
             draw_lfo_panel(dc, layout, index, hover);
         draw_text(dc, layout,
@@ -559,6 +569,53 @@ private:
         DeleteObject(bitmap);
         DeleteDC(dc);
         EndPaint(hwnd_, &paint_struct);
+    }
+
+    void draw_meters(HDC dc, const Layout& layout) noexcept {
+        draw_text(dc, layout, L"IN dB", layout.rect(-38, 54, -4, 72),
+            8, RGB(255, 183, 77), true, DT_CENTER);
+        draw_text(dc, layout, L"OUT dB", layout.rect(content_base_width + 2, 54,
+            content_base_width + 38, 72), 8, RGB(255, 183, 77), true, DT_CENTER);
+        draw_meter(dc, layout, RectD{left_meter_x, meter_top,
+            left_meter_x + meter_width, meter_bottom}, delegate_.input_level());
+        draw_meter(dc, layout, RectD{right_meter_x, meter_top,
+            right_meter_x + meter_width, meter_bottom}, delegate_.output_level());
+        const int marks[6] = {0, -12, -24, -36, -48, -60};
+        for (const int mark : marks) {
+            const double fraction = (mark + 60.0) / 72.0;
+            const double y = meter_bottom - (meter_bottom - meter_top) * fraction;
+            wchar_t text[8]{};
+            std::swprintf(text, 8, L"%d", mark);
+            draw_text(dc, layout, text, layout.rect(-22, y - 5, -4, y + 5),
+                7, RGB(135, 135, 145), false, DT_RIGHT);
+            draw_text(dc, layout, text, layout.rect(content_base_width + 4, y - 5,
+                content_base_width + 22, y + 5), 7, RGB(135, 135, 145), false, DT_LEFT);
+        }
+    }
+
+    void draw_meter(HDC dc, const Layout& layout, const RectD& bounds, double level) noexcept {
+        const RECT outer = layout.rect(bounds);
+        fill_rect(dc, outer, RGB(20, 20, 24));
+        constexpr int segment_count = 24;
+        constexpr double segment_gap = 2.0;
+        const double segment_height = (bounds.bottom - bounds.top -
+            (segment_count - 1) * segment_gap) / segment_count;
+        level = std::isfinite(level) ? std::max(0.0, level) : 0.0;
+        const double db = level > 0.0 ? 20.0 * std::log10(level) : -60.0;
+        const double fraction = std::clamp((db + 60.0) / 72.0, 0.0, 1.0);
+        const int active = std::clamp(static_cast<int>(std::ceil(fraction * segment_count)),
+            0, segment_count);
+        for (int segment = 0; segment < segment_count; ++segment) {
+            const double bottom = bounds.bottom - segment * (segment_height + segment_gap);
+            const RectD segment_bounds{bounds.left, bottom - segment_height,
+                bounds.right, bottom};
+            const double position = segment / static_cast<double>(segment_count - 1);
+            const COLORREF color = position < 0.70 ? RGB(184, 115, 36) :
+                position < 0.83 ? RGB(255, 183, 77) : RGB(224, 80, 60);
+            fill_rect(dc, layout.rect(segment_bounds),
+                segment < active ? color : RGB(30, 30, 34));
+        }
+        frame_rect(dc, outer, RGB(70, 70, 78), layout.length(1));
     }
 
     void draw_main_row(HDC dc, const Layout& layout, int row, const wchar_t* label,
@@ -615,7 +672,7 @@ private:
                 std::swprintf(output, capacity, L"%.0f Hz", value);
         } else if (id == ParamId::resonance || id == ParamId::drive) {
             std::swprintf(output, capacity, L"%.0f %%", value * 100.0);
-        } else if (id == ParamId::output_volume) {
+        } else if (is_volume_param(id)) {
             std::swprintf(output, capacity, L"%.1f dB", value);
         } else if (value <= 0.0) {
             std::swprintf(output, capacity, L"LP");

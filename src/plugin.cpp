@@ -122,6 +122,8 @@ bool Plugin::activate(double sample_rate, std::uint32_t, std::uint32_t) noexcept
     active_.store(true, std::memory_order_release);
     engine_.prepare(sample_rate_);
     engine_.reset();
+    input_meter_.store(0.0f, std::memory_order_release);
+    output_meter_.store(0.0f, std::memory_order_release);
     transport_tempo_ = 120.0;
     engine_.set_tempo(transport_tempo_);
     last_song_position_ = -1.0;
@@ -145,6 +147,8 @@ void Plugin::deactivate() noexcept {
     processing_.store(false, std::memory_order_release);
     active_.store(false, std::memory_order_release);
     engine_.reset();
+    input_meter_.store(0.0f, std::memory_order_release);
+    output_meter_.store(0.0f, std::memory_order_release);
 }
 
 void Plugin::deactivate_entry(const clap_plugin* plugin) noexcept {
@@ -168,6 +172,8 @@ bool Plugin::start_processing_entry(const clap_plugin* plugin) noexcept {
 void Plugin::stop_processing() noexcept {
     processing_.store(false, std::memory_order_release);
     engine_.reset();
+    input_meter_.store(0.0f, std::memory_order_release);
+    output_meter_.store(0.0f, std::memory_order_release);
 }
 
 void Plugin::stop_processing_entry(const clap_plugin* plugin) noexcept {
@@ -177,6 +183,8 @@ void Plugin::stop_processing_entry(const clap_plugin* plugin) noexcept {
 
 void Plugin::reset() noexcept {
     engine_.reset();
+    input_meter_.store(0.0f, std::memory_order_release);
+    output_meter_.store(0.0f, std::memory_order_release);
 }
 
 void Plugin::reset_entry(const clap_plugin* plugin) noexcept {
@@ -269,11 +277,20 @@ int Plugin::sequencer_position(std::size_t index) const noexcept {
         ? sequencer_positions_[index].load(std::memory_order_acquire) : -1;
 }
 
+double Plugin::input_level() const noexcept {
+    return input_meter_.load(std::memory_order_acquire);
+}
+
+double Plugin::output_level() const noexcept {
+    return output_meter_.load(std::memory_order_acquire);
+}
+
 FilterSettings Plugin::current_settings() const noexcept {
     FilterSettings settings;
     settings.cutoff = parameter_value(ParamId::cutoff);
     settings.resonance = parameter_value(ParamId::resonance);
     settings.drive = parameter_value(ParamId::drive);
+    settings.input_volume_db = parameter_value(ParamId::input_volume);
     settings.output_volume_db = parameter_value(ParamId::output_volume);
     settings.morph = parameter_value(ParamId::morph);
     settings.high_slope = parameter_value(ParamId::slope) >= 0.5;
@@ -408,6 +425,12 @@ void Plugin::publish_effective_settings() noexcept {
     }
 }
 
+void Plugin::update_meter(std::atomic<float>& meter, double peak, std::uint32_t frames) noexcept {
+    const double decay = std::exp(-static_cast<double>(frames) / (sample_rate_ * 0.18));
+    const double previous = meter.load(std::memory_order_acquire) * decay;
+    meter.store(static_cast<float>(std::max(previous, peak)), std::memory_order_release);
+}
+
 void Plugin::render_segment(const clap_process& process_data, std::uint32_t start,
     std::uint32_t frames) noexcept {
     if (frames == 0 || process_data.audio_outputs_count == 0 || process_data.audio_outputs == nullptr)
@@ -448,6 +471,8 @@ void Plugin::render_typed(const clap_process& process_data, std::uint32_t start,
     T* left = output_channels[0] + start;
     T* right = output.channel_count > 1 && output_channels[1] != nullptr
         ? output_channels[1] + start : nullptr;
+    const double input_gain = std::pow(10.0, parameter_value(ParamId::input_volume) / 20.0);
+    double input_peak = 0.0;
     for (std::uint32_t frame = 0; frame < frames; ++frame) {
         const std::uint32_t index = start + frame;
         const T first = input_channels != nullptr && input_channel_count > 0 &&
@@ -457,8 +482,27 @@ void Plugin::render_typed(const clap_process& process_data, std::uint32_t start,
         left[frame] = first;
         if (right != nullptr)
             right[frame] = second;
+        const double first_sample = static_cast<double>(first);
+        const double second_sample = static_cast<double>(second);
+        if (std::isfinite(first_sample))
+            input_peak = std::max(input_peak, std::abs(first_sample * input_gain));
+        if (right != nullptr && std::isfinite(second_sample))
+            input_peak = std::max(input_peak, std::abs(second_sample * input_gain));
     }
     engine_.process(left, right, frames);
+    double output_peak = 0.0;
+    for (std::uint32_t frame = 0; frame < frames; ++frame) {
+        const double left_sample = static_cast<double>(left[frame]);
+        if (std::isfinite(left_sample))
+            output_peak = std::max(output_peak, std::abs(left_sample));
+        if (right != nullptr) {
+            const double right_sample = static_cast<double>(right[frame]);
+            if (std::isfinite(right_sample))
+                output_peak = std::max(output_peak, std::abs(right_sample));
+        }
+    }
+    update_meter(input_meter_, input_peak, frames);
+    update_meter(output_meter_, output_peak, frames);
     publish_effective_settings();
 }
 
